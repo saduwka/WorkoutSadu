@@ -1,6 +1,6 @@
 import { db } from './db'
 import type { BackupPayload, Exercise, Template, Workout } from './types'
-import { loadSettings } from './utils'
+import { loadSettings, networkErrorMessage } from './utils'
 
 function emptyArrays() {
     return {
@@ -79,33 +79,53 @@ function authHeaders(token: string): HeadersInit {
 export async function uploadToPi(): Promise<{ ok: boolean; message: string }> {
     const { baseUrl, token } = loadSettings()
     if (!token) return { ok: false, message: 'Укажи токен бэкапа в настройках' }
-    const payload = await buildBackupPayload()
-    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/backup`, {
-        method: 'POST',
-        headers: authHeaders(token),
-        body: JSON.stringify(payload),
-    })
-    if (!res.ok) {
-        const text = await res.text()
-        return { ok: false, message: `Ошибка ${res.status}: ${text || res.statusText}` }
+    if (baseUrl.startsWith('http://')) {
+        return {
+            ok: false,
+            message: 'Нужен HTTPS URL (https://dietpi.tail73af56.ts.net/wsbackup), не http://…',
+        }
     }
-    return { ok: true, message: 'Бэкап сохранён на Pi' }
+    try {
+        const payload = await buildBackupPayload()
+        const res = await fetch(`${baseUrl.replace(/\/$/, '')}/backup`, {
+            method: 'POST',
+            headers: authHeaders(token),
+            body: JSON.stringify(payload),
+        })
+        if (!res.ok) {
+            const text = await res.text()
+            return { ok: false, message: `Ошибка ${res.status}: ${text || res.statusText}` }
+        }
+        return { ok: true, message: 'Бэкап сохранён на Pi' }
+    } catch (e) {
+        return { ok: false, message: networkErrorMessage(e) }
+    }
 }
 
 export async function restoreFromPi(): Promise<{ ok: boolean; message: string }> {
     const { baseUrl, token } = loadSettings()
     if (!token) return { ok: false, message: 'Укажи токен бэкапа в настройках' }
-    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/latest`, {
-        headers: { Authorization: `Bearer ${token}` },
-    })
-    if (!res.ok) {
-        const text = await res.text()
-        return { ok: false, message: `Ошибка ${res.status}: ${text || res.statusText}` }
+    if (baseUrl.startsWith('http://')) {
+        return {
+            ok: false,
+            message: 'Нужен HTTPS URL (https://dietpi.tail73af56.ts.net/wsbackup), не http://…',
+        }
     }
-    const payload = (await res.json()) as BackupPayload
-    const counts = await applyBackupPayload(payload, 'replace')
-    return {
-        ok: true,
-        message: `Восстановлено: ${counts.workouts} тренировок, ${counts.exercises} упражнений, ${counts.templates} шаблонов`,
+    try {
+        const res = await fetch(`${baseUrl.replace(/\/$/, '')}/latest`, {
+            headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!res.ok) {
+            const text = await res.text()
+            return { ok: false, message: `Ошибка ${res.status}: ${text || res.statusText}` }
+        }
+        const payload = (await res.json()) as BackupPayload
+        const counts = await applyBackupPayload(payload, 'replace')
+        return {
+            ok: true,
+            message: `Восстановлено: ${counts.workouts} тренировок, ${counts.exercises} упражнений, ${counts.templates} шаблонов`,
+        }
+    } catch (e) {
+        return { ok: false, message: networkErrorMessage(e) }
     }
 }

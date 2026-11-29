@@ -39,9 +39,13 @@ export function formatVolume(v: number): string {
     return `${Math.round(v)} кг`
 }
 
+export const DEFAULT_BACKUP_URL = 'https://dietpi.tail73af56.ts.net/wsbackup'
+
 export function loadSettings(): { baseUrl: string; token: string } {
+    const stored = localStorage.getItem('backup.baseUrl') || ''
+    const legacyHttp = stored.startsWith('http://100.99.85.87')
     return {
-        baseUrl: localStorage.getItem('backup.baseUrl') || 'http://100.99.85.87:8787',
+        baseUrl: !stored || legacyHttp ? DEFAULT_BACKUP_URL : stored,
         token: localStorage.getItem('backup.token') || '',
     }
 }
@@ -49,4 +53,19 @@ export function loadSettings(): { baseUrl: string; token: string } {
 export function saveSettings(baseUrl: string, token: string) {
     localStorage.setItem('backup.baseUrl', baseUrl.trim())
     localStorage.setItem('backup.token', token.trim())
+}
+
+export function networkErrorMessage(error: unknown): string {
+    const raw = error instanceof Error ? error.message : String(error ?? '')
+    const lower = raw.toLowerCase()
+    if (
+        lower.includes('load failed') ||
+        lower.includes('failed to fetch') ||
+        lower.includes('access control') ||
+        lower.includes('networkerror') ||
+        lower.includes('mixed content')
+    ) {
+        return `Браузер заблокировал запрос. Нужен HTTPS URL ${DEFAULT_BACKUP_URL} (не http://100…).`
+    }
+    return raw || 'Ошибка сети'
 }

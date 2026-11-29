@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { downloadBackupFile, importBackupFile, restoreFromPi, uploadToPi } from '../lib/backup'
-import { loadSettings, saveSettings } from '../lib/utils'
+import { DEFAULT_BACKUP_URL, loadSettings, networkErrorMessage, saveSettings } from '../lib/utils'
 
 export function SettingsPage() {
     const initial = loadSettings()
@@ -23,7 +23,7 @@ export function SettingsPage() {
             const result = await action()
             setMessage(result.message)
         } catch (e) {
-            setMessage(e instanceof Error ? e.message : 'Ошибка сети')
+            setMessage(networkErrorMessage(e))
         } finally {
             setBusy(false)
         }
@@ -57,7 +57,7 @@ export function SettingsPage() {
                         className="input"
                         value={baseUrl}
                         onChange={(e) => setBaseUrl(e.target.value)}
-                        placeholder="https://dietpi… или http://100.99.85.87:8787"
+                        placeholder={DEFAULT_BACKUP_URL}
                     />
                     <input
                         className="input"
@@ -77,7 +77,7 @@ export function SettingsPage() {
                         Восстановить с Pi
                     </button>
                     <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-                        Для GitHub Pages нужен HTTPS до Pi (Tailscale Serve). Телефон должен быть в Tailscale.
+                        URL: {DEFAULT_BACKUP_URL}. Не используй http://100… — Safari блокирует с GitHub Pages.
                     </p>
                 </div>
 
