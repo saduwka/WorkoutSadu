@@ -12,7 +12,7 @@ type Props = {
 export function ExercisePicker({ onPick, onClose }: Props) {
     const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray(), []) ?? []
     const [query, setQuery] = useState('')
-    const [part, setPart] = useState<string>('Все')
+    const [part, setPart] = useState('Все')
     const [newName, setNewName] = useState('')
     const [newPart, setNewPart] = useState<string>(BODY_PARTS[0])
 
@@ -34,33 +34,26 @@ export function ExercisePicker({ onPick, onClose }: Props) {
         <div className="modal-backdrop" onClick={onClose}>
             <div className="modal" onClick={(e) => e.stopPropagation()}>
                 <div className="row space-between" style={{ marginBottom: 12 }}>
-                    <h2 style={{ margin: 0, fontSize: 15, letterSpacing: 1 }}>УПРАЖНЕНИЕ</h2>
-                    <button className="btn-ghost" onClick={onClose}>
+                    <div className="section-label">УПРАЖНЕНИЕ</div>
+                    <button className="btn-text" type="button" onClick={onClose}>
                         Закрыть
                     </button>
                 </div>
-
-                <input
-                    className="input"
-                    placeholder="Поиск"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                />
-
-                <div className="chips" style={{ marginTop: 12 }}>
+                <input className="input" placeholder="Поиск" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <div className="chips">
                     {['Все', ...BODY_PARTS].map((p) => (
-                        <button key={p} className={`chip ${part === p ? 'on' : ''}`} onClick={() => setPart(p)}>
+                        <button key={p} type="button" className={`chip ${part === p ? 'on' : ''}`} onClick={() => setPart(p)}>
                             {p}
                         </button>
                     ))}
                 </div>
-
-                <div className="stack" style={{ marginTop: 14 }}>
+                <div className="stack">
                     {filtered.map((ex) => (
                         <button
                             key={ex.id}
-                            className="card"
-                            style={{ textAlign: 'left', cursor: 'pointer', width: '100%' }}
+                            type="button"
+                            className="dark-card card-pad"
+                            style={{ textAlign: 'left', width: '100%' }}
                             onClick={() => onPick(ex.id)}
                         >
                             <div style={{ fontWeight: 700 }}>{ex.name}</div>
@@ -69,18 +62,13 @@ export function ExercisePicker({ onPick, onClose }: Props) {
                             </div>
                         </button>
                     ))}
-                    {filtered.length === 0 && <div className="muted">Ничего не найдено</div>}
                 </div>
-
-                <div className="card" style={{ marginTop: 16 }}>
-                    <div className="label">НОВОЕ УПРАЖНЕНИЕ</div>
+                <div className="dark-card card-pad" style={{ marginTop: 16 }}>
+                    <div className="section-label" style={{ marginBottom: 8 }}>
+                        НОВОЕ УПРАЖНЕНИЕ
+                    </div>
                     <div className="stack">
-                        <input
-                            className="input"
-                            placeholder="Название"
-                            value={newName}
-                            onChange={(e) => setNewName(e.target.value)}
-                        />
+                        <input className="input" placeholder="Название" value={newName} onChange={(e) => setNewName(e.target.value)} />
                         <select className="select" value={newPart} onChange={(e) => setNewPart(e.target.value)}>
                             {BODY_PARTS.map((p) => (
                                 <option key={p} value={p}>
@@ -88,7 +76,7 @@ export function ExercisePicker({ onPick, onClose }: Props) {
                                 </option>
                             ))}
                         </select>
-                        <button className="btn btn-primary" onClick={createAndPick}>
+                        <button type="button" className="btn btn-solid" onClick={createAndPick}>
                             Создать и добавить
                         </button>
                     </div>

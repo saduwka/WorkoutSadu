@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { downloadBackupFile, importBackupFile, restoreFromPi, uploadToPi } from '../lib/backup'
 import { DEFAULT_BACKUP_URL, loadSettings, networkErrorMessage, saveSettings } from '../lib/utils'
 
 export function SettingsPage() {
+    const navigate = useNavigate()
     const initial = loadSettings()
     const [baseUrl, setBaseUrl] = useState(initial.baseUrl)
     const [token, setToken] = useState(initial.token)
@@ -20,8 +22,7 @@ export function SettingsPage() {
         setMessage('')
         try {
             saveSettings(baseUrl, token)
-            const result = await action()
-            setMessage(result.message)
+            setMessage((await action()).message)
         } catch (e) {
             setMessage(networkErrorMessage(e))
         } finally {
@@ -29,7 +30,7 @@ export function SettingsPage() {
         }
     }
 
-    async function onFile(file: File | undefined) {
+    async function onFile(file?: File) {
         if (!file) return
         setBusy(true)
         try {
@@ -46,11 +47,15 @@ export function SettingsPage() {
     }
 
     return (
-        <>
-            <div className="topbar">
-                <h1>НАСТРОЙКИ</h1>
+        <div className="screen">
+            <div className="nav">
+                <button type="button" className="nav-side" onClick={() => navigate('/')}>
+                    ‹
+                </button>
+                <div className="nav-title">НАСТРОЙКИ</div>
+                <div className="nav-side" />
             </div>
-            <div className="app-content stack">
+            <div className="scroll settings-stack">
                 <div className="card stack">
                     <div className="label">БЭКАП НА PI</div>
                     <input
@@ -67,26 +72,26 @@ export function SettingsPage() {
                         type="password"
                         autoComplete="off"
                     />
-                    <button className="btn" onClick={persist} disabled={busy}>
+                    <button className="btn" type="button" onClick={persist} disabled={busy}>
                         Сохранить
                     </button>
-                    <button className="btn btn-primary" disabled={busy} onClick={() => run(uploadToPi)}>
+                    <button className="btn btn-primary" type="button" disabled={busy} onClick={() => run(uploadToPi)}>
                         Бэкап сейчас
                     </button>
-                    <button className="btn" disabled={busy} onClick={() => run(restoreFromPi)}>
+                    <button className="btn" type="button" disabled={busy} onClick={() => run(restoreFromPi)}>
                         Восстановить с Pi
                     </button>
                     <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-                        URL: {DEFAULT_BACKUP_URL}. Не используй http://100… — Safari блокирует с GitHub Pages.
+                        URL: {DEFAULT_BACKUP_URL}
                     </p>
                 </div>
 
                 <div className="card stack">
                     <div className="label">ФАЙЛ</div>
-                    <button className="btn btn-primary" disabled={busy} onClick={() => downloadBackupFile()}>
+                    <button className="btn btn-primary" type="button" disabled={busy} onClick={() => downloadBackupFile()}>
                         Скачать JSON
                     </button>
-                    <button className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+                    <button className="btn" type="button" disabled={busy} onClick={() => fileRef.current?.click()}>
                         Импорт JSON
                     </button>
                     <input
@@ -100,6 +105,6 @@ export function SettingsPage() {
 
                 {message && <div className="card">{message}</div>}
             </div>
-        </>
+        </div>
     )
 }

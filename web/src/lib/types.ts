@@ -31,6 +31,7 @@ export interface WorkoutExercise {
     order: number
     exerciseId: string
     timerSeconds?: number | null
+    note?: string | null
     sets: WorkoutSet[]
 }
 

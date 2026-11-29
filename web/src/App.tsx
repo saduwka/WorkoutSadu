@@ -1,75 +1,65 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { IconChart, IconDumbbell, IconTemplate } from './components/Icons'
+import { CreateWorkoutPage } from './pages/CreateWorkoutPage'
+import { ExercisePage } from './pages/ExercisePage'
 import { ProgressPage } from './pages/ProgressPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TemplatesPage } from './pages/TemplatesPage'
-import { WorkoutPage } from './pages/WorkoutPage'
+import { WorkoutDetailPage } from './pages/WorkoutDetailPage'
 import { WorkoutsPage } from './pages/WorkoutsPage'
 
-function IconDumbbell() {
-    return (
-        <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M6 8v8M18 8v8M4 10v4M20 10v4M8 12h8M6 8h2M16 8h2M6 16h2M16 16h2" />
-        </svg>
-    )
-}
+function SectionPicker() {
+    const navigate = useNavigate()
+    const { pathname } = useLocation()
+    const items = [
+        { path: '/', label: 'Трен.', icon: <IconDumbbell />, match: (p: string) => p === '/' },
+        { path: '/templates', label: 'Шаблоны', icon: <IconTemplate />, match: (p: string) => p.startsWith('/templates') },
+        { path: '/progress', label: 'Прогресс', icon: <IconChart />, match: (p: string) => p.startsWith('/progress') },
+    ]
 
-function IconTemplate() {
     return (
-        <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M8 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8" />
-            <path d="M6 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h1" />
-            <path d="M10 9h6M10 13h6M10 17h3" />
-        </svg>
-    )
-}
-
-function IconChart() {
-    return (
-        <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M4 19V5M4 19h16" />
-            <path d="M8 16V10M12 16V7M16 16v-5" />
-        </svg>
-    )
-}
-
-function IconMore() {
-    return (
-        <svg viewBox="0 0 24 24" aria-hidden>
-            <circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none" />
-            <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
-            <circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none" />
-        </svg>
+        <div className="section-picker">
+            {items.map((item) => (
+                <button
+                    key={item.path}
+                    type="button"
+                    className={item.match(pathname) ? 'active' : ''}
+                    onClick={() => navigate(item.path)}
+                >
+                    {item.icon}
+                    {item.label}
+                </button>
+            ))}
+        </div>
     )
 }
 
 export default function App() {
+    const { pathname } = useLocation()
+    const showChrome =
+        pathname === '/' ||
+        pathname.startsWith('/templates') ||
+        pathname.startsWith('/progress')
+
     return (
         <div className="app-shell">
+            {showChrome && <SectionPicker />}
             <Routes>
                 <Route path="/" element={<WorkoutsPage />} />
-                <Route path="/workout/:id" element={<WorkoutPage />} />
                 <Route path="/templates" element={<TemplatesPage />} />
                 <Route path="/progress" element={<ProgressPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/workout/:id" element={<CreateWorkoutPage />} />
+                <Route path="/workout/:id/detail" element={<WorkoutDetailPage />} />
+                <Route path="/workout/:id/exercise/:weId" element={<ExercisePage />} />
             </Routes>
-            <nav className="tabbar">
-                <NavLink to="/" end>
-                    <IconDumbbell />
-                    <span>Трен</span>
-                </NavLink>
-                <NavLink to="/templates">
-                    <IconTemplate />
-                    <span>Шабл</span>
-                </NavLink>
-                <NavLink to="/progress">
-                    <IconChart />
-                    <span>Прогр</span>
-                </NavLink>
-                <NavLink to="/settings">
-                    <IconMore />
-                    <span>Ещё</span>
-                </NavLink>
-            </nav>
+            {showChrome && (
+                <div className="more-bar">
+                    <NavLink to="/settings" className={({ isActive }) => (isActive ? 'active' : '')}>
+                        Ещё · бэкап и настройки
+                    </NavLink>
+                </div>
+            )}
         </div>
     )
 }

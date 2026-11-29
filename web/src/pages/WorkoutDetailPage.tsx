@@ -1,0 +1,115 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { IconClock, IconFlame } from '../components/Icons'
+import { burnedCalories } from '../lib/calories'
+import { db } from '../lib/db'
+import { formatDate, formatElapsed, workoutDurationSeconds } from '../lib/utils'
+import { saveWorkoutAsTemplate } from '../lib/workouts'
+
+export function WorkoutDetailPage() {
+    const { id } = useParams()
+    const navigate = useNavigate()
+    const workout = useLiveQuery(() => (id ? db.workouts.get(id) : undefined), [id])
+    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
+    const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
+    const [toast, setToast] = useState('')
+
+    if (!workout) {
+        return (
+            <div className="screen">
+                <div className="nav">
+                    <button type="button" className="nav-side" onClick={() => navigate('/')}>
+                        ‹
+                    </button>
+                    <div className="nav-title">ТРЕНИРОВКА</div>
+                    <div className="nav-side" />
+                </div>
+            </div>
+        )
+    }
+
+    const dur = workoutDurationSeconds(workout)
+    const kcal = burnedCalories(workout, exerciseMap)
+    const sorted = workout.exercises.slice().sort((a, b) => a.order - b.order)
+
+    return (
+        <div className="screen">
+            <div className="nav">
+                <button type="button" className="nav-side" onClick={() => navigate('/')}>
+                    ‹
+                </button>
+                <div className="nav-title">ТРЕНИРОВКА</div>
+                <button
+                    type="button"
+                    className="nav-side wide"
+                    onClick={async () => {
+                        await saveWorkoutAsTemplate(workout, exerciseMap)
+                        setToast('Шаблон сохранён')
+                        window.setTimeout(() => setToast(''), 2000)
+                    }}
+                >
+                    <span className="btn-text">Шаблон</span>
+                </button>
+            </div>
+
+            <div className="scroll stack">
+                <div className="dark-card card-pad anim-fade-up">
+                    <div className="display" style={{ fontSize: 32 }}>
+                        {workout.name || 'Тренировка'}
+                    </div>
+                    <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
+                        <span className="muted" style={{ fontSize: 12 }}>
+                            {formatDate(workout.date)}
+                        </span>
+                        {dur != null && dur > 0 && (
+                            <span className="stat-pill text-accent">
+                                <IconClock /> {formatElapsed(dur)}
+                            </span>
+                        )}
+                        {kcal > 0 && (
+                            <span className="stat-pill" style={{ color: 'var(--accent-gold)' }}>
+                                <IconFlame /> {kcal} ккал
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="dark-card">
+                    {sorted.map((we, idx) => {
+                        const ex = exerciseMap.get(we.exerciseId)
+                        const done = we.sets.filter((s) => s.isCompleted)
+                        const maxW = done.reduce((m, s) => Math.max(m, s.weight), 0)
+                        return (
+                            <div key={we.id}>
+                                {idx > 0 && <div className="divider" />}
+                                <Link className="exercise-row" to={`/workout/${workout.id}/exercise/${we.id}`}>
+                                    <div className="grow">
+                                        <div style={{ fontWeight: 600 }}>{ex?.name ?? 'Упражнение'}</div>
+                                        <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                                            {done.length} сетов
+                                            {maxW > 0 ? ` · макс ${maxW} кг` : ''}
+                                        </div>
+                                    </div>
+                                </Link>
+                            </div>
+                        )
+                    })}
+                </div>
+
+                <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={async () => {
+                        if (!confirm('Удалить тренировку?')) return
+                        await db.workouts.delete(workout.id)
+                        navigate('/')
+                    }}
+                >
+                    Удалить тренировку
+                </button>
+            </div>
+            {toast && <div className="toast">{toast}</div>}
+        </div>
+    )
+}

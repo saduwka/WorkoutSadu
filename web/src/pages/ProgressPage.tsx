@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { db } from '../lib/db'
+import { bestWeight } from '../lib/pr'
 import { formatVolume, workoutVolume } from '../lib/utils'
 
 type Range = '7д' | 'Месяц' | '3М' | 'Всё'
@@ -19,13 +20,11 @@ export function ProgressPage() {
     const workouts = useLiveQuery(() => db.workouts.orderBy('date').toArray(), []) ?? []
     const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
     const [range, setRange] = useState<Range>('Месяц')
+    const [tab, setTab] = useState(0)
 
     const filtered = useMemo(() => {
         const start = rangeStart(range)
-        return workouts.filter((w) => {
-            if (!start) return true
-            return new Date(w.date) >= start
-        })
+        return workouts.filter((w) => (!start ? true : new Date(w.date) >= start))
     }, [workouts, range])
 
     const totalWorkouts = filtered.length
@@ -51,85 +50,110 @@ export function ProgressPage() {
             .map(([name, sets]) => ({ name, sets, pct: (sets / max) * 100 }))
     }, [filtered, exercises])
 
-    const bestByExercise = useMemo(() => {
-        const exMap = new Map(exercises.map((e) => [e.id, e]))
-        const best = new Map<string, { name: string; weight: number; reps: number }>()
-        for (const w of filtered) {
-            for (const we of w.exercises) {
-                const ex = exMap.get(we.exerciseId)
-                if (!ex) continue
-                for (const set of we.sets) {
-                    if (!set.isCompleted || set.weight <= 0) continue
-                    const prev = best.get(ex.id)
-                    if (!prev || set.weight > prev.weight || (set.weight === prev.weight && set.reps > prev.reps)) {
-                        best.set(ex.id, { name: ex.name, weight: set.weight, reps: set.reps })
-                    }
-                }
-            }
+    const records = useMemo(() => {
+        const list: { name: string; weight: number; bodyPart: string }[] = []
+        for (const ex of exercises) {
+            const best = bestWeight(ex.id, workouts)
+            if (best && best > 0) list.push({ name: ex.name, weight: best, bodyPart: ex.bodyPart })
         }
-        return [...best.values()].sort((a, b) => b.weight - a.weight).slice(0, 12)
-    }, [filtered, exercises])
+        return list.sort((a, b) => b.weight - a.weight)
+    }, [exercises, workouts])
 
     return (
-        <>
-            <div className="topbar">
-                <h1>ПРОГРЕСС</h1>
+        <div className="screen">
+            <div className="nav">
+                <div className="nav-side" />
+                <div className="nav-title">ПРОГРЕСС</div>
+                <div className="nav-side" />
             </div>
-            <div className="app-content stack">
-                <div className="chips">
-                    {(['7д', 'Месяц', '3М', 'Всё'] as Range[]).map((r) => (
-                        <button key={r} className={`chip ${range === r ? 'on' : ''}`} onClick={() => setRange(r)}>
-                            {r}
-                        </button>
-                    ))}
-                </div>
 
-                <div className="card">
-                    <div className="row space-between">
-                        <div>
-                            <div className="label">ТРЕНИРОВКИ</div>
-                            <div className="display-num">{totalWorkouts}</div>
+            <div className="chips" style={{ padding: '0 16px' }}>
+                {['Статистика', 'Рекорды'].map((label, i) => (
+                    <button key={label} type="button" className={`chip ${tab === i ? 'on' : ''}`} onClick={() => setTab(i)}>
+                        {label}
+                    </button>
+                ))}
+            </div>
+
+            <div className="scroll padded-bottom stack">
+                {tab === 0 && (
+                    <>
+                        <div className="chips">
+                            {(['7д', 'Месяц', '3М', 'Всё'] as Range[]).map((r) => (
+                                <button key={r} type="button" className={`chip ${range === r ? 'on' : ''}`} onClick={() => setRange(r)}>
+                                    {r}
+                                </button>
+                            ))}
                         </div>
-                        <div>
-                            <div className="label">СЕТЫ</div>
-                            <div className="display-num">{totalSets}</div>
+
+                        <div className="dark-card card-pad">
+                            <div className="row space-between">
+                                <div>
+                                    <div className="section-label">ТРЕНИРОВКИ</div>
+                                    <div className="display" style={{ fontSize: 34, marginTop: 6 }}>
+                                        {totalWorkouts}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="section-label">СЕТЫ</div>
+                                    <div className="display" style={{ fontSize: 34, marginTop: 6 }}>
+                                        {totalSets}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="section-label">ОБЪЁМ</div>
+                                    <div className="display" style={{ fontSize: 34, marginTop: 6 }}>
+                                        {formatVolume(totalVolume)}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <div>
-                            <div className="label">ОБЪЁМ</div>
-                            <div className="display-num">{formatVolume(totalVolume)}</div>
+
+                        <div className="dark-card card-pad stack">
+                            <div className="section-label">ПО ГРУППАМ</div>
+                            {byPart.length === 0 && <div className="muted">Нет данных</div>}
+                            {byPart.map((p) => (
+                                <div key={p.name}>
+                                    <div className="row space-between" style={{ marginBottom: 6 }}>
+                                        <span>{p.name}</span>
+                                        <span className="muted">{p.sets}</span>
+                                    </div>
+                                    <div style={{ height: 8, borderRadius: 999, background: 'var(--surface2)', overflow: 'hidden' }}>
+                                        <div style={{ width: `${p.pct}%`, height: '100%', background: 'var(--accent)' }} />
+                                    </div>
+                                </div>
+                            ))}
                         </div>
+                    </>
+                )}
+
+                {tab === 1 && (
+                    <div className="dark-card">
+                        {records.length === 0 && (
+                            <div className="empty-swift">
+                                <h2>Нет рекордов</h2>
+                                <p>Заверши сеты с весом</p>
+                            </div>
+                        )}
+                        {records.map((r, i) => (
+                            <div key={r.name}>
+                                {i > 0 && <div className="divider" />}
+                                <div className="row space-between" style={{ padding: '14px 16px' }}>
+                                    <div>
+                                        <div style={{ fontWeight: 600 }}>{r.name}</div>
+                                        <div className="muted" style={{ fontSize: 12 }}>
+                                            {r.bodyPart}
+                                        </div>
+                                    </div>
+                                    <div className="text-gold" style={{ fontWeight: 700 }}>
+                                        {r.weight.toFixed(1)} кг
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
                     </div>
-                </div>
-
-                <div className="card stack">
-                    <div className="label">ПО ГРУППАМ</div>
-                    {byPart.length === 0 && <div className="muted">Нет данных</div>}
-                    {byPart.map((p) => (
-                        <div key={p.name}>
-                            <div className="row space-between" style={{ marginBottom: 6 }}>
-                                <span>{p.name}</span>
-                                <span className="muted">{p.sets}</span>
-                            </div>
-                            <div className="bar">
-                                <span style={{ width: `${p.pct}%` }} />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                <div className="card stack">
-                    <div className="label">ЛУЧШИЕ ВЕСА</div>
-                    {bestByExercise.length === 0 && <div className="muted">Нет данных</div>}
-                    {bestByExercise.map((b) => (
-                        <div key={b.name} className="row space-between">
-                            <span>{b.name}</span>
-                            <span style={{ color: 'var(--accent)', fontWeight: 700 }}>
-                                {b.weight} кг × {b.reps}
-                            </span>
-                        </div>
-                    ))}
-                </div>
+                )}
             </div>
-        </>
+        </div>
     )
 }
