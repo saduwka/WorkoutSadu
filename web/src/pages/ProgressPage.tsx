@@ -88,15 +88,15 @@ export function ProgressPage() {
                     <div className="row space-between">
                         <div>
                             <div className="label">ТРЕНИРОВКИ</div>
-                            <div style={{ fontSize: 28, fontWeight: 800 }}>{totalWorkouts}</div>
+                            <div className="display-num">{totalWorkouts}</div>
                         </div>
                         <div>
                             <div className="label">СЕТЫ</div>
-                            <div style={{ fontSize: 28, fontWeight: 800 }}>{totalSets}</div>
+                            <div className="display-num">{totalSets}</div>
                         </div>
                         <div>
                             <div className="label">ОБЪЁМ</div>
-                            <div style={{ fontSize: 28, fontWeight: 800 }}>{formatVolume(totalVolume)}</div>
+                            <div className="display-num">{formatVolume(totalVolume)}</div>
                         </div>
                     </div>
                 </div>
