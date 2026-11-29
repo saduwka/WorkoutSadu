@@ -16,7 +16,15 @@ ARCHIVE_DIR = DATA_DIR / "archive"
 TOKEN = os.environ.get("BACKUP_TOKEN", "").strip()
 PORT = int(os.environ.get("BACKUP_PORT", "8787"))
 RETENTION_DAYS = int(os.environ.get("BACKUP_RETENTION_DAYS", "30"))
-MAX_BODY = 20 * 1024 * 1024  # 20 MB
+MAX_BODY = 20 * 1024 * 1024
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "BACKUP_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,https://saduwka.github.io",
+    ).split(",")
+    if o.strip()
+]
 
 
 def ensure_dirs() -> None:
@@ -27,7 +35,7 @@ def ensure_dirs() -> None:
 def prune_archives() -> None:
     cutoff = date.today().toordinal() - RETENTION_DAYS
     for path in ARCHIVE_DIR.glob("backup-*.json"):
-        stem = path.stem  # backup-YYYY-MM-DD
+        stem = path.stem
         try:
             d = date.fromisoformat(stem.removeprefix("backup-"))
         except ValueError:
@@ -47,23 +55,72 @@ def authorize(handler: BaseHTTPRequestHandler) -> bool:
     return True
 
 
-def send_json(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None:
-    body = json.dumps(payload).encode("utf-8")
+def origin_allowed(origin: str) -> bool:
+    if not origin:
+        return False
+    if "*" in CORS_ORIGINS or origin in CORS_ORIGINS:
+        return True
+    return origin.endswith(".github.io")
+
+
+def cors_headers(handler: BaseHTTPRequestHandler) -> dict[str, str]:
+    origin = handler.headers.get("Origin", "")
+    headers: dict[str, str] = {
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Access-Control-Max-Age": "86400",
+    }
+    if origin_allowed(origin):
+        headers["Access-Control-Allow-Origin"] = origin if origin else "*"
+        headers["Vary"] = "Origin"
+    return headers
+
+
+def send_bytes(
+    handler: BaseHTTPRequestHandler,
+    code: int,
+    body: bytes,
+    content_type: str,
+    extra: dict[str, str] | None = None,
+) -> None:
     handler.send_response(code)
-    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Type", content_type)
     handler.send_header("Content-Length", str(len(body)))
+    for key, value in cors_headers(handler).items():
+        handler.send_header(key, value)
+    if extra:
+        for key, value in extra.items():
+            handler.send_header(key, value)
     handler.end_headers()
     handler.wfile.write(body)
+
+
+def send_json(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None:
+    body = json.dumps(payload).encode("utf-8")
+    send_bytes(handler, code, body, "application/json")
 
 
 class BackupHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         print(f"[backup] {self.address_string()} - {fmt % args}")
 
+    def do_OPTIONS(self) -> None:
+        send_bytes(self, 204, b"", "text/plain")
+
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/health":
             send_json(self, 200, {"ok": True, "service": "workout-sadu-backup"})
+            return
+        if path == "/latest":
+            if not authorize(self):
+                return
+            latest = DATA_DIR / "latest.json"
+            if not latest.exists():
+                send_json(self, 404, {"ok": False, "error": "No backup yet"})
+                return
+            raw = latest.read_bytes()
+            send_bytes(self, 200, raw, "application/json")
             return
         self.send_error(404, "Not found")
 

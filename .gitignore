@@ -30,3 +30,8 @@ Package.resolved
 
 # Local tooling (TZ PDF generator)
 .venv_tzpdf/
+
+# Web
+web/node_modules/
+web/dist/
+web/dev-dist/
