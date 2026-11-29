@@ -16,6 +16,8 @@ export default defineConfig({
                 theme_color: '#0e0e12',
                 background_color: '#0e0e12',
                 display: 'standalone',
+                orientation: 'portrait',
+                scope: '/WorkoutSadu/',
                 start_url: '/WorkoutSadu/',
                 icons: [
                     {

@@ -11,8 +11,9 @@
     --muted: #6b6b80;
     --border: rgba(255, 255, 255, 0.07);
     --danger: #ff3b30;
-    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-top: max(env(safe-area-inset-top, 0px), env(titlebar-area-height, 0px));
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --phone-width: 430px;
     --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
     --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
     --display: 'Bebas Neue', var(--font);
@@ -28,7 +29,7 @@
 html, body, #root {
     margin: 0;
     min-height: 100%;
-    background: var(--bg);
+    background: #09090c;
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -36,10 +37,23 @@ a { color: inherit; text-decoration: none; }
 button { -webkit-tap-highlight-color: transparent; border: none; background: none; cursor: pointer; }
 
 .app-shell {
+    position: relative;
+    width: 100%;
+    max-width: var(--phone-width);
     min-height: 100dvh;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     background: var(--bg);
+}
+
+@media (min-width: 480px) {
+    .app-shell {
+        min-height: 100dvh;
+        border-left: 1px solid var(--border);
+        border-right: 1px solid var(--border);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 24px 80px rgba(0, 0, 0, 0.45);
+    }
 }
 
 .screen {
@@ -88,9 +102,14 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 
 .section-picker {
     display: flex;
-    padding: 4px 8px 0;
+    padding: calc(4px + var(--safe-top)) 8px 0;
     background: var(--bg);
     border-bottom: 1px solid transparent;
+    flex-shrink: 0;
+}
+
+.app-shell:has(.section-picker) .nav {
+    padding-top: 8px;
 }
 
 .section-picker button {
@@ -494,10 +513,11 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 
 .more-bar {
     position: fixed;
-    left: 0;
-    right: 0;
+    left: 50%;
     bottom: 0;
     z-index: 25;
+    width: min(100%, var(--phone-width));
+    transform: translateX(-50%);
     padding: 10px 16px calc(10px + var(--safe-bottom));
     background: rgba(14, 14, 18, 0.94);
     border-top: 1px solid var(--border);
@@ -523,8 +543,12 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 
 .modal-backdrop {
     position: fixed;
-    inset: 0;
+    left: 50%;
+    top: 0;
+    bottom: 0;
     z-index: 40;
+    width: min(100%, var(--phone-width));
+    transform: translateX(-50%);
     background: rgba(0, 0, 0, 0.55);
     display: flex;
     align-items: flex-end;
@@ -533,7 +557,7 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 }
 
 .modal {
-    width: min(560px, 100%);
+    width: 100%;
     max-height: 85dvh;
     overflow: auto;
     background: var(--bg);
@@ -575,8 +599,12 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 
 .pr-overlay {
     position: fixed;
-    inset: 0;
+    left: 50%;
+    top: 0;
+    bottom: 0;
     z-index: 60;
+    width: min(100%, var(--phone-width));
+    transform: translateX(-50%);
     background: rgba(0, 0, 0, 0.5);
     display: grid;
     place-items: center;
@@ -603,16 +631,17 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 
 .toast {
     position: fixed;
-    left: 16px;
-    right: 16px;
+    left: 50%;
     bottom: calc(24px + var(--safe-bottom));
     z-index: 50;
+    width: calc(min(100%, var(--phone-width)) - 32px);
+    transform: translateX(-50%);
     text-align: center;
     padding: 12px 14px;
     border-radius: 14px;
     background: var(--surface2);
     border: 1px solid var(--border);
-    animation: sheet-up 0.25s var(--ease-spring);
+    animation: toast-in 0.25s var(--ease-spring);
 }
 
 .chart {
