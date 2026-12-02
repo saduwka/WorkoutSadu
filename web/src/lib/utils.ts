@@ -31,7 +31,7 @@ export function completedSets(workout: Workout): WorkoutSet[] {
 }
 
 export function workoutVolume(workout: Workout): number {
-    return completedSets(workout).reduce((sum, s) => sum + s.weight * s.reps, 0)
+    return completedSets(workout).reduce((sum, s) => sum + Math.max(0, s.weight) * s.reps, 0)
 }
 
 export function formatVolume(v: number): string {
@@ -68,4 +68,9 @@ export function networkErrorMessage(error: unknown): string {
         return `Браузер заблокировал запрос. Нужен HTTPS URL ${DEFAULT_BACKUP_URL} (не http://100…).`
     }
     return raw || 'Ошибка сети'
+}
+
+/** Вес в кг с одним знаком; отрицательный (помощь) — с типографским минусом. */
+export function formatKg(v: number): string {
+    return `${v.toFixed(1).replace('-', '−')} кг`
 }

@@ -19,6 +19,10 @@ import { EMPTY_LIST, useDebouncedField } from '../lib/hooks'
 import { restTimer, unlockAudio, useRestTimer } from '../lib/restTimer'
 import type { CardioField, Workout, WorkoutSet } from '../lib/types'
 import { mutateWorkout } from '../lib/workouts'
+import { formatKg } from '../lib/utils'
+
+/** Отрицательный вес — помощь противовеса (гравитрон, брусья с помощью). */
+const MIN_WEIGHT = -200
 
 function WeightChart({ points }: { points: { date: string; weight: number }[] }) {
     if (points.length < 2) return null
@@ -92,6 +96,13 @@ export function ExercisePage() {
             if (!set) return
             const next = Number((set[field] + delta).toFixed(2))
             if (next >= min) set[field] = field === 'reps' ? Math.round(next) : next
+        })
+    }
+
+    async function setSetValue(setId: string, field: 'weight' | 'reps', value: number) {
+        await updateWorkout((w) => {
+            const set = w.exercises.find((e) => e.id === weId)?.sets.find((s) => s.id === setId)
+            if (set) set[field] = field === 'reps' ? Math.round(value) : value
         })
     }
 
@@ -239,11 +250,11 @@ export function ExercisePage() {
                     </div>
                 )}
 
-                {!isCardio && best != null && best > 0 && (
+                {!isCardio && best != null && Number.isFinite(best) && best !== 0 && (
                     <div className="dark-card gold-border banner">
                         <IconTrophy style={{ color: 'var(--accent-gold)', width: 18, height: 18 }} />
                         <span className="title">Личный рекорд</span>
-                        <span className="value text-gold">{best.toFixed(1)} кг</span>
+                        <span className="value text-gold">{formatKg(best)}</span>
                     </div>
                 )}
 
@@ -252,7 +263,7 @@ export function ExercisePage() {
                         <IconDumbbell style={{ color: 'var(--accent-blue)', width: 18, height: 18 }} />
                         <span className="title">Рабочий вес</span>
                         <span className="value text-blue">
-                            {working.weight.toFixed(1)} кг × {working.reps}
+                            {formatKg(working.weight)} × {working.reps}
                         </span>
                     </div>
                 )}
@@ -309,8 +320,10 @@ export function ExercisePage() {
                                         value={set.weight}
                                         step={2.5}
                                         decimals={1}
-                                        min={0}
-                                        onStep={(delta) => stepSet(set.id, 'weight', delta, 0)}
+                                        min={MIN_WEIGHT}
+                                        onStep={(delta) => stepSet(set.id, 'weight', delta, MIN_WEIGHT)}
+                                        onSet={(v) => setSetValue(set.id, 'weight', v)}
+                                        allowNegative
                                     />
                                     <BubbleStepper
                                         label="ПОВТ"
@@ -320,6 +333,7 @@ export function ExercisePage() {
                                         min={1}
                                         max={999}
                                         onStep={(delta) => stepSet(set.id, 'reps', delta, 1)}
+                                        onSet={(v) => setSetValue(set.id, 'reps', v)}
                                     />
                                     <div style={{ flex: 1 }} />
                                     <button
@@ -360,7 +374,7 @@ export function ExercisePage() {
                         <h2>НОВЫЙ РЕКОРД!</h2>
                         {pr.types.includes('weight') && pr.newMaxWeight != null && (
                             <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
-                                {pr.newMaxWeight.toFixed(1)} кг
+                                {formatKg(pr.newMaxWeight)}
                             </div>
                         )}
                         {pr.types.includes('volume') && pr.newMaxVolume != null && (

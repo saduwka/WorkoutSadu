@@ -18,7 +18,14 @@ import {
 } from '../lib/backup'
 import { IconChevronLeft } from '../components/Icons'
 import { db } from '../lib/db'
-import { DEFAULT_BODY_WEIGHT, loadBodyWeightOverride, saveBodyWeightOverride, useIosBodyWeight } from '../lib/profile'
+import {
+    DEFAULT_BODY_WEIGHT,
+    loadBodyWeightOverride,
+    loadDisplayName,
+    saveBodyWeightOverride,
+    saveDisplayName,
+    useIosBodyWeight,
+} from '../lib/profile'
 import { DEFAULT_BACKUP_URL, loadSettings, networkErrorMessage, saveSettings } from '../lib/utils'
 
 function formatSnapshotDate(iso: string) {
@@ -38,6 +45,14 @@ export function SettingsPage() {
     const [lastResult, setLastResult] = useState(loadLastBackupResult)
     const iosWeight = useIosBodyWeight()
     const [weight, setWeight] = useState(() => String(loadBodyWeightOverride() ?? ''))
+
+    const [displayName, setDisplayName] = useState(loadDisplayName)
+
+    function saveName() {
+        saveDisplayName(displayName)
+        setDisplayName(loadDisplayName())
+        setMessage('Имя сохранено')
+    }
 
     function saveWeight() {
         const n = Number(weight.replace(',', '.'))
@@ -180,6 +195,21 @@ export function SettingsPage() {
                     <p className="muted" style={{ fontSize: 12, margin: 0 }}>
                         Разделы iOS (финансы, привычки, задачи, профиль, питание) сохраняются в бэкапе без изменений.
                     </p>
+                </div>
+
+                <div className="card stack">
+                    <div className="label">ИМЯ (ДЛЯ ПРИВЕТСТВИЯ)</div>
+                    <input
+                        className="input"
+                        value={displayName}
+                        maxLength={40}
+                        autoComplete="given-name"
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Как к тебе обращаться"
+                    />
+                    <button className="btn" type="button" onClick={saveName}>
+                        Сохранить имя
+                    </button>
                 </div>
 
                 <div className="card stack">

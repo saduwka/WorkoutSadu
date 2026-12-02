@@ -498,6 +498,36 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
     font-size: 12px;
 }
 
+.bubble .controls button.val {
+    width: auto;
+    height: 38px;
+    padding: 0 2px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.bubble .controls.negative {
+    border-color: rgba(74, 140, 255, 0.45);
+    background: rgba(74, 140, 255, 0.1);
+}
+
+.bubble .controls.negative .val { color: var(--accent-blue); }
+
+.bubble .controls .val.long { font-size: 13px; min-width: 52px; letter-spacing: -0.5px; }
+
+.bubble .controls.editing { border-color: var(--accent); }
+
+.bubble .val-input {
+    width: 76px;
+    height: 38px;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--text);
+    padding: 0 10px;
+    font-size: 16px;
+}
+
 .bubble .val {
     min-width: 48px;
     text-align: center;
@@ -852,3 +882,66 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 }
 
 .update-banner span { flex: 1; }
+
+/* --- launch welcome (порт LaunchWelcomeView) --- */
+.launch-welcome {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 0 24px;
+    background:
+        linear-gradient(135deg, rgba(255, 92, 58, 0.18) 0%, transparent 50%, rgba(58, 255, 158, 0.08) 100%),
+        var(--bg);
+    transition: opacity 0.45s ease-in-out;
+    opacity: 1;
+}
+
+.launch-welcome.out { opacity: 0; pointer-events: none; }
+
+.launch-welcome-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+}
+
+.launch-welcome .lw-date,
+.launch-welcome .lw-greeting,
+.launch-welcome .lw-name {
+    transition: opacity 0.55s ease-out, transform 0.55s ease-out;
+}
+
+.launch-welcome .lw-date {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+}
+
+.launch-welcome .lw-greeting {
+    font-family: var(--display);
+    font-size: 48px;
+    line-height: 1;
+    color: var(--text);
+}
+
+.launch-welcome .lw-name {
+    font-family: var(--display);
+    font-size: 36px;
+    line-height: 1;
+    color: var(--accent);
+}
+
+.launch-welcome.in .lw-date { opacity: 0; transform: translateY(8px); }
+.launch-welcome.in .lw-greeting { opacity: 0; transform: scale(0.92); }
+.launch-welcome.in .lw-name { opacity: 0; transform: translateY(12px); }
+
+@media (prefers-reduced-motion: reduce) {
+    .launch-welcome,
+    .launch-welcome .lw-date,
+    .launch-welcome .lw-greeting,
+    .launch-welcome .lw-name { transition: none; }
+}

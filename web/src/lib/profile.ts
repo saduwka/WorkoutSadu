@@ -3,6 +3,18 @@ import { db } from './db'
 
 export const DEFAULT_BODY_WEIGHT = 70
 const OVERRIDE_KEY = 'profile.weightKg'
+const NAME_KEY = 'profile.displayName'
+
+/** Имя для экрана приветствия (как userDisplayName в iOS). */
+export function loadDisplayName(): string {
+    return (globalThis.localStorage?.getItem(NAME_KEY) ?? '').trim()
+}
+
+export function saveDisplayName(name: string) {
+    const v = name.trim()
+    if (v) localStorage.setItem(NAME_KEY, v)
+    else localStorage.removeItem(NAME_KEY)
+}
 
 export function loadBodyWeightOverride(): number | null {
     const raw = globalThis.localStorage?.getItem(OVERRIDE_KEY)
