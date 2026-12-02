@@ -1,16 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { cardioSummary } from '../lib/cardio'
 import { ExercisePicker } from '../components/ExercisePicker'
 import {
     IconChevronDown,
     IconChevronRight,
+    IconChevronUp,
     IconClock,
     IconMinusCircle,
     IconMore,
     IconPlay,
     IconPlusCircle,
 } from '../components/Icons'
+import { autoBackupAfterFinish } from '../lib/backup'
 import { db, newId, nowIso } from '../lib/db'
 import type { Workout, WorkoutExercise, WorkoutSet } from '../lib/types'
 import { EMPTY_LIST, useDebouncedField } from '../lib/hooks'
@@ -79,12 +82,15 @@ export function CreateWorkoutPage() {
             w.finishedAt = nowIso()
         })
         restTimer.stop()
+        void autoBackupAfterFinish()
         navigate('/')
     }
 
     async function addExercise(exerciseId: string) {
+        const picked = await db.exercises.get(exerciseId)
+        const isCardio = picked?.bodyPart === 'Кардио'
         await update((w) => {
-            const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, i) => ({
+            const sets: WorkoutSet[] = Array.from({ length: isCardio ? 0 : 3 }, (_, i) => ({
                 id: newId(),
                 order: i + 1,
                 reps: 10,
@@ -103,6 +109,17 @@ export function CreateWorkoutPage() {
             w.exercises.push(we)
         })
         setPickerOpen(false)
+    }
+
+    async function moveExercise(weId: string, dir: -1 | 1) {
+        await update((w) => {
+            const list = w.exercises.slice().sort((a, b) => a.order - b.order)
+            const i = list.findIndex((e) => e.id === weId)
+            const j = i + dir
+            if (i < 0 || j < 0 || j >= list.length) return
+            ;[list[i], list[j]] = [list[j], list[i]]
+            w.exercises = list.map((e, idx) => ({ ...e, order: idx }))
+        })
     }
 
     async function removeExercise(weId: string) {
@@ -255,16 +272,38 @@ export function CreateWorkoutPage() {
                                             <div className="grow">
                                                 <div style={{ fontWeight: 600 }}>{ex?.name ?? 'Упражнение'}</div>
                                                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                                                    {done}/{we.sets.length} сетов · {ex?.bodyPart}
+                                                    {ex?.bodyPart === 'Кардио'
+                                                        ? cardioSummary(we) || 'Кардио'
+                                                        : `${done}/${we.sets.length} сетов · ${ex?.bodyPart ?? ''}`}
                                                 </div>
                                             </div>
+                                            <button
+                                                type="button"
+                                                className="reorder-btn"
+                                                aria-label="Выше"
+                                                disabled={idx === 0}
+                                                onClick={() => moveExercise(we.id, -1)}
+                                            >
+                                                <IconChevronUp />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="reorder-btn"
+                                                aria-label="Ниже"
+                                                disabled={idx === sorted.length - 1}
+                                                onClick={() => moveExercise(we.id, 1)}
+                                            >
+                                                <IconChevronDown />
+                                            </button>
                                         </div>
                                     ) : (
                                         <Link className="exercise-row grow" to={`/workout/${workout.id}/exercise/${we.id}`}>
                                             <div className="grow">
                                                 <div style={{ fontWeight: 600 }}>{ex?.name ?? 'Упражнение'}</div>
                                                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                                                    {done}/{we.sets.length} сетов · {ex?.bodyPart}
+                                                    {ex?.bodyPart === 'Кардио'
+                                                        ? cardioSummary(we) || 'Кардио'
+                                                        : `${done}/${we.sets.length} сетов · ${ex?.bodyPart ?? ''}`}
                                                 </div>
                                             </div>
                                             <span className="chevron">

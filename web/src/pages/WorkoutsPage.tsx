@@ -6,6 +6,7 @@ import { IconCheckCircle, IconDumbbell, IconFlame, IconImport, IconPlus } from '
 import { applyBackupPayload, readBackupFile } from '../lib/backup'
 import { db } from '../lib/db'
 import { EMPTY_LIST } from '../lib/hooks'
+import { useBodyWeight } from '../lib/profile'
 import { createEmptyWorkout, purgeEmptyDrafts } from '../lib/workouts'
 
 export function WorkoutsPage() {
@@ -13,6 +14,7 @@ export function WorkoutsPage() {
     const fileRef = useRef<HTMLInputElement>(null)
     const workouts = useLiveQuery(() => db.workouts.orderBy('date').reverse().toArray(), []) ?? EMPTY_LIST
     const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
+    const weightKg = useBodyWeight()
     const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
 
     useEffect(() => {
@@ -66,7 +68,7 @@ export function WorkoutsPage() {
                         </div>
                         {inProgress.map((w) => (
                             <Link key={w.id} to={`/workout/${w.id}`}>
-                                <WorkoutCard workout={w} exerciseMap={exerciseMap} showFlame />
+                                <WorkoutCard workout={w} exerciseMap={exerciseMap} weightKg={weightKg} showFlame />
                             </Link>
                         ))}
                     </>
@@ -79,7 +81,7 @@ export function WorkoutsPage() {
                         </div>
                         {finished.map((w) => (
                             <Link key={w.id} to={`/workout/${w.id}/detail`}>
-                                <WorkoutCard workout={w} exerciseMap={exerciseMap} />
+                                <WorkoutCard workout={w} exerciseMap={exerciseMap} weightKg={weightKg} />
                             </Link>
                         ))}
                     </>

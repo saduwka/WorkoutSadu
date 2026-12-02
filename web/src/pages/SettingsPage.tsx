@@ -5,14 +5,20 @@ import {
     applyBackupPayload,
     downloadBackupFile,
     fetchFromPi,
+    isAutoBackupEnabled,
+    loadLastBackupResult,
     localCounts,
+    recordBackupResult,
     readBackupFile,
     restorePayload,
     restoreSnapshot,
+    setAutoBackupEnabled,
     uploadPreflight,
     uploadToPi,
 } from '../lib/backup'
+import { IconChevronLeft } from '../components/Icons'
 import { db } from '../lib/db'
+import { DEFAULT_BODY_WEIGHT, loadBodyWeightOverride, saveBodyWeightOverride, useIosBodyWeight } from '../lib/profile'
 import { DEFAULT_BACKUP_URL, loadSettings, networkErrorMessage, saveSettings } from '../lib/utils'
 
 function formatSnapshotDate(iso: string) {
@@ -28,6 +34,17 @@ export function SettingsPage() {
     const [busy, setBusy] = useState(false)
     const fileRef = useRef<HTMLInputElement>(null)
     const snapshot = useLiveQuery(() => db.snapshots.orderBy('createdAt').last(), [])
+    const [auto, setAuto] = useState(isAutoBackupEnabled)
+    const [lastResult, setLastResult] = useState(loadLastBackupResult)
+    const iosWeight = useIosBodyWeight()
+    const [weight, setWeight] = useState(() => String(loadBodyWeightOverride() ?? ''))
+
+    function saveWeight() {
+        const n = Number(weight.replace(',', '.'))
+        saveBodyWeightOverride(Number.isFinite(n) && n > 0 ? n : null)
+        if (!(Number.isFinite(n) && n > 0)) setWeight('')
+        setMessage('Вес сохранён')
+    }
 
     function persist() {
         saveSettings(baseUrl, token)
@@ -53,7 +70,10 @@ export function SettingsPage() {
             const pre = await uploadPreflight()
             if (!pre.ok) return pre.message
             if (pre.warning && !confirm(pre.warning)) return 'Отменено'
-            return (await uploadToPi()).message
+            const res = await uploadToPi()
+            recordBackupResult(res.ok, res.message, false)
+            setLastResult(loadLastBackupResult())
+            return res.message
         })
 
     const onRestore = () =>
@@ -106,7 +126,7 @@ export function SettingsPage() {
         <div className="screen">
             <div className="nav">
                 <button type="button" className="nav-side" onClick={() => navigate('/')} aria-label="Назад">
-                    ‹
+                    <IconChevronLeft />
                 </button>
                 <div className="nav-title">НАСТРОЙКИ</div>
                 <div className="nav-side" />
@@ -140,9 +160,40 @@ export function SettingsPage() {
                     <button className="btn" type="button" disabled={busy} onClick={onRestore}>
                         Восстановить с Pi
                     </button>
+                    <label className="row" style={{ gap: 10, fontSize: 14 }}>
+                        <input
+                            type="checkbox"
+                            checked={auto}
+                            onChange={(e) => {
+                                setAuto(e.target.checked)
+                                setAutoBackupEnabled(e.target.checked)
+                            }}
+                        />
+                        Бэкап на Pi после завершения тренировки
+                    </label>
+                    {lastResult && (
+                        <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+                            {lastResult.auto ? 'Автобэкап' : 'Последний бэкап'}:{' '}
+                            {formatSnapshotDate(lastResult.at)} · {lastResult.ok ? 'успешно' : lastResult.message}
+                        </p>
+                    )}
                     <p className="muted" style={{ fontSize: 12, margin: 0 }}>
                         Разделы iOS (финансы, привычки, задачи, профиль, питание) сохраняются в бэкапе без изменений.
                     </p>
+                </div>
+
+                <div className="card stack">
+                    <div className="label">ВЕС ТЕЛА (ДЛЯ КАЛОРИЙ)</div>
+                    <input
+                        className="input"
+                        inputMode="decimal"
+                        value={weight}
+                        onChange={(e) => setWeight(e.target.value)}
+                        placeholder={`${iosWeight ?? DEFAULT_BODY_WEIGHT} кг${iosWeight ? ' — из профиля iOS' : ' — по умолчанию'}`}
+                    />
+                    <button className="btn" type="button" onClick={saveWeight}>
+                        Сохранить вес
+                    </button>
                 </div>
 
                 <div className="card stack">

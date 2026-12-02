@@ -79,9 +79,7 @@ def authorize(handler: BaseHTTPRequestHandler) -> bool:
 def origin_allowed(origin: str) -> bool:
     if not origin:
         return False
-    if "*" in CORS_ORIGINS or origin in CORS_ORIGINS:
-        return True
-    return origin.endswith(".github.io")
+    return "*" in CORS_ORIGINS or origin in CORS_ORIGINS
 
 
 def cors_headers(handler: BaseHTTPRequestHandler) -> dict[str, str]:

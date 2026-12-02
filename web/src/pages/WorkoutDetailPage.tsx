@@ -1,10 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { cardioSummary } from '../lib/cardio'
 import { IconClock, IconFlame } from '../components/Icons'
 import { burnedCalories } from '../lib/calories'
 import { db } from '../lib/db'
 import { EMPTY_LIST } from '../lib/hooks'
+import { useBodyWeight } from '../lib/profile'
 import { formatDate, formatElapsed, workoutDurationSeconds } from '../lib/utils'
 import { saveWorkoutAsTemplate } from '../lib/workouts'
 
@@ -15,6 +17,7 @@ export function WorkoutDetailPage() {
     const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
     const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
     const [toast, setToast] = useState('')
+    const weightKg = useBodyWeight()
 
     if (!workout) {
         return (
@@ -31,7 +34,7 @@ export function WorkoutDetailPage() {
     }
 
     const dur = workoutDurationSeconds(workout)
-    const kcal = burnedCalories(workout, exerciseMap)
+    const kcal = burnedCalories(workout, exerciseMap, weightKg)
     const sorted = workout.exercises.slice().sort((a, b) => a.order - b.order)
 
     return (
@@ -88,8 +91,9 @@ export function WorkoutDetailPage() {
                                     <div className="grow">
                                         <div style={{ fontWeight: 600 }}>{ex?.name ?? 'Упражнение'}</div>
                                         <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                                            {done.length} сетов
-                                            {maxW > 0 ? ` · макс ${maxW} кг` : ''}
+                                            {ex?.bodyPart === 'Кардио'
+                                                ? cardioSummary(we) || 'Кардио'
+                                                : `${done.length} сетов${maxW > 0 ? ` · макс ${maxW} кг` : ''}`}
                                         </div>
                                     </div>
                                 </Link>

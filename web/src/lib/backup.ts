@@ -352,3 +352,54 @@ export async function restorePayload(payload: unknown): Promise<{ ok: boolean; m
         return { ok: false, message: e instanceof Error ? e.message : String(e) }
     }
 }
+
+const AUTO_KEY = 'backup.auto'
+const LAST_RESULT_KEY = 'backup.lastResult'
+
+export interface BackupResultRecord {
+    at: string
+    ok: boolean
+    message: string
+    auto: boolean
+}
+
+export function isAutoBackupEnabled(): boolean {
+    return globalThis.localStorage?.getItem(AUTO_KEY) === '1'
+}
+
+export function setAutoBackupEnabled(on: boolean) {
+    localStorage.setItem(AUTO_KEY, on ? '1' : '0')
+}
+
+export function loadLastBackupResult(): BackupResultRecord | null {
+    try {
+        const raw = globalThis.localStorage?.getItem(LAST_RESULT_KEY)
+        return raw ? (JSON.parse(raw) as BackupResultRecord) : null
+    } catch {
+        return null
+    }
+}
+
+export function recordBackupResult(ok: boolean, message: string, auto: boolean) {
+    try {
+        localStorage.setItem(LAST_RESULT_KEY, JSON.stringify({ at: nowIso(), ok, message, auto } satisfies BackupResultRecord))
+    } catch {
+        /* ignore */
+    }
+}
+
+/**
+ * Тихий бэкап после завершения тренировки. Ничего не отправляет, если есть
+ * хоть какие-то сомнения (пустая база или тренировок меньше, чем на Pi).
+ */
+export async function autoBackupAfterFinish(): Promise<void> {
+    if (!isAutoBackupEnabled()) return
+    if (!loadSettings().token) return
+    const pre = await uploadPreflight()
+    if (!pre.ok || pre.warning) {
+        recordBackupResult(false, `Автобэкап пропущен: ${pre.ok ? pre.warning : pre.message}`, true)
+        return
+    }
+    const res = await uploadToPi()
+    recordBackupResult(res.ok, res.message, true)
+}

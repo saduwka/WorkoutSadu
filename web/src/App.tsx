@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { UpdatePrompt } from './components/UpdatePrompt'
 import { IconChart, IconDumbbell, IconTemplate } from './components/Icons'
 import { CreateWorkoutPage } from './pages/CreateWorkoutPage'
 import { ExercisePage } from './pages/ExercisePage'
@@ -44,6 +45,7 @@ export default function App() {
 
     return (
         <div className="app-shell">
+            <UpdatePrompt />
             {showChrome && <SectionPicker />}
             <ErrorBoundary key={pathname}>
             <Routes>

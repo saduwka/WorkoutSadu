@@ -779,3 +779,76 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
     padding: 16px;
 }
 .card + .card { margin-top: 10px; }
+
+/* --- cardio --- */
+.cardio-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 16px;
+}
+
+.cardio-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.cardio-input-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.cardio-input-row .field-input {
+    width: 100%;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.cardio-input-row .muted { font-size: 12px; white-space: nowrap; }
+
+/* --- reorder --- */
+.reorder-btn {
+    color: var(--text);
+    background: var(--surface2);
+    border-radius: 10px;
+    width: 36px;
+    height: 36px;
+    margin-left: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.reorder-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.reorder-btn:disabled { opacity: 0.3; }
+
+/* --- update banner --- */
+.update-banner {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: calc(var(--safe-top) + 8px);
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px 10px 16px;
+    border-radius: 16px;
+    background: var(--surface2, #1c1c24);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    font-size: 14px;
+}
+
+.update-banner span { flex: 1; }

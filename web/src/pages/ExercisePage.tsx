@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { BubbleStepper } from '../components/BubbleStepper'
+import { CardioCard } from '../components/CardioCard'
 import {
     IconCheckFilled,
     IconChevronDown,
@@ -16,7 +17,7 @@ import { db, newId, nowIso } from '../lib/db'
 import { bestWeight, checkPR, weightHistory, workingWeight, type PRResult } from '../lib/pr'
 import { EMPTY_LIST, useDebouncedField } from '../lib/hooks'
 import { restTimer, unlockAudio, useRestTimer } from '../lib/restTimer'
-import type { Workout, WorkoutSet } from '../lib/types'
+import type { CardioField, Workout, WorkoutSet } from '../lib/types'
 import { mutateWorkout } from '../lib/workouts'
 
 function WeightChart({ points }: { points: { date: string; weight: number }[] }) {
@@ -123,6 +124,14 @@ export function ExercisePage() {
             const secs = we.timerSeconds && we.timerSeconds > 0 ? we.timerSeconds : 90
             restTimer.start(secs, we.id)
         }
+    }
+
+    async function saveCardio(key: CardioField, value: number | null) {
+        await updateWorkout((w) => {
+            if (!w.startedAt && !w.finishedAt && value != null) w.startedAt = nowIso()
+            const target = w.exercises.find((e) => e.id === weId)
+            if (target) target[key] = value
+        })
     }
 
     async function deleteSet(setId: string) {
@@ -262,6 +271,8 @@ export function ExercisePage() {
                         {showHistory && <WeightChart points={history} />}
                     </div>
                 )}
+
+                {isCardio && <CardioCard exercise={we} onCommit={saveCardio} />}
 
                 {!isCardio && (
                     <div className="dark-card">
