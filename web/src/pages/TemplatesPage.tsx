@@ -2,11 +2,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { IconDumbbell, IconPlay, IconRepeat, IconTemplate } from '../components/Icons'
 import { db } from '../lib/db'
+import { EMPTY_LIST } from '../lib/hooks'
 import { startWorkoutFromTemplate } from '../lib/workouts'
 
 export function TemplatesPage() {
     const navigate = useNavigate()
-    const templates = useLiveQuery(() => db.templates.orderBy('createdAt').reverse().toArray(), []) ?? []
+    const templates = useLiveQuery(() => db.templates.orderBy('createdAt').reverse().toArray(), []) ?? EMPTY_LIST
 
     async function start(id: string) {
         const template = await db.templates.get(id)

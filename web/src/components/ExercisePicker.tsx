@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { db } from '../lib/db'
+import { EMPTY_LIST } from '../lib/hooks'
 import { BODY_PARTS } from '../lib/types'
 import { ensureExercise } from '../lib/workouts'
 
@@ -10,7 +11,7 @@ type Props = {
 }
 
 export function ExercisePicker({ onPick, onClose }: Props) {
-    const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray(), []) ?? []
+    const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray(), []) ?? EMPTY_LIST
     const [query, setQuery] = useState('')
     const [part, setPart] = useState('Все')
     const [newName, setNewName] = useState('')

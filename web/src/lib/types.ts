@@ -32,8 +32,22 @@ export interface WorkoutExercise {
     exerciseId: string
     timerSeconds?: number | null
     note?: string | null
+    /** Кардио — те же имена полей, что у WorkoutExercise в iOS. */
+    distance?: number | null
+    cardioTimeSeconds?: number | null
+    cardioHeartRateBpm?: number | null
+    cardioSteps?: number | null
+    cardioStepsPerMin?: number | null
+    cardioPowerWatts?: number | null
     sets: WorkoutSet[]
 }
+
+export type CardioField =
+    | 'cardioTimeSeconds'
+    | 'distance'
+    | 'cardioHeartRateBpm'
+    | 'cardioSteps'
+    | 'cardioPowerWatts'
 
 export interface Workout {
     id: string

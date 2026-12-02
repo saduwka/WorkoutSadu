@@ -7,15 +7,16 @@ type Props = {
     workout: Workout
     exerciseMap: Map<string, Exercise>
     showFlame?: boolean
+    weightKg?: number
 }
 
-export function WorkoutCard({ workout, exerciseMap, showFlame }: Props) {
+export function WorkoutCard({ workout, exerciseMap, showFlame, weightKg }: Props) {
     const exercises = workout.exercises.slice().sort((a, b) => a.order - b.order)
     const names = exercises.map((we) => exerciseMap.get(we.exerciseId)?.name ?? '…')
     const sets = completedSets(workout).length
     const vol = workoutVolume(workout)
     const dur = workoutDurationSeconds(workout)
-    const kcal = burnedCalories(workout, exerciseMap)
+    const kcal = burnedCalories(workout, exerciseMap, weightKg)
 
     return (
         <div className="dark-card card-pad" style={{ position: 'relative' }}>

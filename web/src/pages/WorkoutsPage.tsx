@@ -1,18 +1,25 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { WorkoutCard } from '../components/WorkoutCard'
 import { IconCheckCircle, IconDumbbell, IconFlame, IconImport, IconPlus } from '../components/Icons'
-import { applyBackupPayload } from '../lib/backup'
+import { applyBackupPayload, readBackupFile } from '../lib/backup'
 import { db } from '../lib/db'
-import { createEmptyWorkout } from '../lib/workouts'
+import { EMPTY_LIST } from '../lib/hooks'
+import { useBodyWeight } from '../lib/profile'
+import { createEmptyWorkout, purgeEmptyDrafts } from '../lib/workouts'
 
 export function WorkoutsPage() {
     const navigate = useNavigate()
     const fileRef = useRef<HTMLInputElement>(null)
-    const workouts = useLiveQuery(() => db.workouts.orderBy('date').reverse().toArray(), []) ?? []
-    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
-    const exerciseMap = new Map(exercises.map((e) => [e.id, e]))
+    const workouts = useLiveQuery(() => db.workouts.orderBy('date').reverse().toArray(), []) ?? EMPTY_LIST
+    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
+    const weightKg = useBodyWeight()
+    const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
+
+    useEffect(() => {
+        void purgeEmptyDrafts()
+    }, [])
 
     const inProgress = workouts.filter((w) => !w.finishedAt)
     const finished = workouts.filter((w) => w.finishedAt)
@@ -25,11 +32,11 @@ export function WorkoutsPage() {
     async function onImport(file?: File) {
         if (!file) return
         try {
-            const text = await file.text()
-            const payload = JSON.parse(text)
-            await applyBackupPayload(payload, 'merge')
-        } catch {
-            alert('Не удалось импортировать файл')
+            const payload = await readBackupFile(file)
+            const counts = await applyBackupPayload(payload, 'merge')
+            alert(`Добавлено: ${counts.workouts} тренировок, ${counts.exercises} упражнений, ${counts.templates} шаблонов`)
+        } catch (e) {
+            alert(e instanceof Error ? e.message : 'Не удалось импортировать файл')
         } finally {
             if (fileRef.current) fileRef.current.value = ''
         }
@@ -38,7 +45,7 @@ export function WorkoutsPage() {
     return (
         <div className="screen">
             <div className="nav">
-                <button type="button" className="nav-side" onClick={() => fileRef.current?.click()} aria-label="Импорт">
+                <button type="button" className="nav-side" onClick={() => fileRef.current?.click()} aria-label="Добавить из файла">
                     <IconImport />
                 </button>
                 <div className="nav-title">ТРЕНИРОВКИ</div>
@@ -61,7 +68,7 @@ export function WorkoutsPage() {
                         </div>
                         {inProgress.map((w) => (
                             <Link key={w.id} to={`/workout/${w.id}`}>
-                                <WorkoutCard workout={w} exerciseMap={exerciseMap} showFlame />
+                                <WorkoutCard workout={w} exerciseMap={exerciseMap} weightKg={weightKg} showFlame />
                             </Link>
                         ))}
                     </>
@@ -74,7 +81,7 @@ export function WorkoutsPage() {
                         </div>
                         {finished.map((w) => (
                             <Link key={w.id} to={`/workout/${w.id}/detail`}>
-                                <WorkoutCard workout={w} exerciseMap={exerciseMap} />
+                                <WorkoutCard workout={w} exerciseMap={exerciseMap} weightKg={weightKg} />
                             </Link>
                         ))}
                     </>

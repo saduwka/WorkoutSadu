@@ -7,8 +7,11 @@ export default defineConfig({
     plugins: [
         react(),
         VitePWA({
-            registerType: 'autoUpdate',
+            registerType: 'prompt',
             includeAssets: ['favicon.svg'],
+            workbox: {
+                globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
+            },
             manifest: {
                 name: 'WorkoutSadu',
                 short_name: 'WorkoutSadu',

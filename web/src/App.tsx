@@ -1,4 +1,6 @@
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { UpdatePrompt } from './components/UpdatePrompt'
 import { IconChart, IconDumbbell, IconTemplate } from './components/Icons'
 import { CreateWorkoutPage } from './pages/CreateWorkoutPage'
 import { ExercisePage } from './pages/ExercisePage'
@@ -43,7 +45,9 @@ export default function App() {
 
     return (
         <div className="app-shell">
+            <UpdatePrompt />
             {showChrome && <SectionPicker />}
+            <ErrorBoundary key={pathname}>
             <Routes>
                 <Route path="/" element={<WorkoutsPage />} />
                 <Route path="/templates" element={<TemplatesPage />} />
@@ -53,6 +57,7 @@ export default function App() {
                 <Route path="/workout/:id/detail" element={<WorkoutDetailPage />} />
                 <Route path="/workout/:id/exercise/:weId" element={<ExercisePage />} />
             </Routes>
+            </ErrorBoundary>
             {showChrome && (
                 <div className="more-bar">
                     <NavLink to="/settings" className={({ isActive }) => (isActive ? 'active' : '')}>

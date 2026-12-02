@@ -1,32 +1,43 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { cardioSummary } from '../lib/cardio'
 import { ExercisePicker } from '../components/ExercisePicker'
 import {
     IconChevronDown,
     IconChevronRight,
+    IconChevronUp,
     IconClock,
     IconMinusCircle,
     IconMore,
     IconPlay,
     IconPlusCircle,
 } from '../components/Icons'
+import { autoBackupAfterFinish } from '../lib/backup'
 import { db, newId, nowIso } from '../lib/db'
 import type { Workout, WorkoutExercise, WorkoutSet } from '../lib/types'
+import { EMPTY_LIST, useDebouncedField } from '../lib/hooks'
+import { restTimer, unlockAudio, useRestTimer } from '../lib/restTimer'
 import { formatElapsed } from '../lib/utils'
-import { saveWorkoutAsTemplate } from '../lib/workouts'
+import { discardIfEmptyDraft, mutateWorkout, saveWorkoutAsTemplate } from '../lib/workouts'
 
 export function CreateWorkoutPage() {
     const { id } = useParams()
     const navigate = useNavigate()
     const workout = useLiveQuery(() => (id ? db.workouts.get(id) : undefined), [id])
-    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
+    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
     const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
     const [pickerOpen, setPickerOpen] = useState(false)
     const [editing, setEditing] = useState(false)
     const [menuOpen, setMenuOpen] = useState(false)
     const [elapsed, setElapsed] = useState(0)
     const [toast, setToast] = useState('')
+    const rest = useRestTimer()
+    const nameField = useDebouncedField(workout?.name ?? '', (value) => {
+        void update((w) => {
+            w.name = value
+        })
+    })
 
     useEffect(() => {
         if (!workout?.startedAt || workout.finishedAt) return
@@ -42,32 +53,44 @@ export function CreateWorkoutPage() {
         if (workout?.finishedAt) {
             navigate(`/workout/${workout.id}/detail`, { replace: true })
         }
-    }, [workout, navigate])
+    }, [workout?.finishedAt, workout?.id, navigate])
 
     async function update(mutator: (w: Workout) => void) {
-        if (!workout) return
-        const next = structuredClone(workout)
-        mutator(next)
-        await db.workouts.put(next)
+        if (!id) return
+        await mutateWorkout(id, mutator)
+    }
+
+    async function goBack() {
+        nameField.onBlur()
+        if (id) await discardIfEmptyDraft(id)
+        navigate('/')
     }
 
     async function start() {
+        unlockAudio()
         await update((w) => {
             w.startedAt = nowIso()
         })
     }
 
     async function finish() {
+        nameField.onBlur()
+        const done = workout?.exercises.reduce((n, e) => n + e.sets.filter((s) => s.isCompleted).length, 0) ?? 0
+        if (done === 0 && !confirm('Ни один сет не отмечен. Всё равно завершить тренировку?')) return
         await update((w) => {
             if (!w.startedAt) w.startedAt = nowIso()
             w.finishedAt = nowIso()
         })
+        restTimer.stop()
+        void autoBackupAfterFinish()
         navigate('/')
     }
 
     async function addExercise(exerciseId: string) {
+        const picked = await db.exercises.get(exerciseId)
+        const isCardio = picked?.bodyPart === 'Кардио'
         await update((w) => {
-            const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, i) => ({
+            const sets: WorkoutSet[] = Array.from({ length: isCardio ? 0 : 3 }, (_, i) => ({
                 id: newId(),
                 order: i + 1,
                 reps: 10,
@@ -86,6 +109,17 @@ export function CreateWorkoutPage() {
             w.exercises.push(we)
         })
         setPickerOpen(false)
+    }
+
+    async function moveExercise(weId: string, dir: -1 | 1) {
+        await update((w) => {
+            const list = w.exercises.slice().sort((a, b) => a.order - b.order)
+            const i = list.findIndex((e) => e.id === weId)
+            const j = i + dir
+            if (i < 0 || j < 0 || j >= list.length) return
+            ;[list[i], list[j]] = [list[j], list[i]]
+            w.exercises = list.map((e, idx) => ({ ...e, order: idx }))
+        })
     }
 
     async function removeExercise(weId: string) {
@@ -133,7 +167,7 @@ export function CreateWorkoutPage() {
     }
 
     const sorted = workout.exercises.slice().sort((a, b) => a.order - b.order)
-    const title = workout.name.trim() || 'Новая тренировка'
+    const title = nameField.value.trim() || 'Новая тренировка'
     const started = Boolean(workout.startedAt)
 
     return (
@@ -142,14 +176,13 @@ export function CreateWorkoutPage() {
                 <button
                     type="button"
                     className="nav-side"
-                    onClick={async () => {
-                        navigate('/')
-                    }}
+                    onClick={goBack}
+                    aria-label="Назад"
                 >
                     <IconChevronDown />
                 </button>
                 <div className="nav-title">{title}</div>
-                <button type="button" className="nav-side" onClick={() => setMenuOpen((v) => !v)}>
+                <button type="button" className="nav-side" onClick={() => setMenuOpen((v) => !v)} aria-label="Меню">
                     <IconMore />
                 </button>
                 {menuOpen && (
@@ -166,6 +199,7 @@ export function CreateWorkoutPage() {
                             onClick={async () => {
                                 if (!confirm('Удалить тренировку?')) return
                                 await db.workouts.delete(workout.id)
+                                restTimer.stop()
                                 navigate('/')
                             }}
                         >
@@ -176,6 +210,16 @@ export function CreateWorkoutPage() {
             </div>
 
             <div className="scroll stack" onClick={() => menuOpen && setMenuOpen(false)}>
+                {rest.isRunning && (
+                    <div className="dark-card accent-border rest-mini anim-fade-up">
+                        <span className="section-label">ОТДЫХ</span>
+                        <span className="time">{rest.timeString}</span>
+                        <button type="button" className="btn-text" onClick={() => restTimer.stop()}>
+                            Пропустить
+                        </button>
+                    </div>
+                )}
+
                 {!started ? (
                     <button type="button" className="dark-card accent-border start-card" onClick={start}>
                         <IconPlay /> Начать тренировку
@@ -193,9 +237,11 @@ export function CreateWorkoutPage() {
                     <div className="section-label">НАЗВАНИЕ</div>
                     <input
                         className="field-input"
-                        value={workout.name}
+                        value={nameField.value}
                         placeholder="Новая тренировка"
-                        onChange={(e) => update((w) => { w.name = e.target.value })}
+                        onChange={(e) => nameField.onChange(e.target.value)}
+                        onFocus={nameField.onFocus}
+                        onBlur={nameField.onBlur}
                     />
                 </div>
 
@@ -226,16 +272,38 @@ export function CreateWorkoutPage() {
                                             <div className="grow">
                                                 <div style={{ fontWeight: 600 }}>{ex?.name ?? 'Упражнение'}</div>
                                                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                                                    {done}/{we.sets.length} сетов · {ex?.bodyPart}
+                                                    {ex?.bodyPart === 'Кардио'
+                                                        ? cardioSummary(we) || 'Кардио'
+                                                        : `${done}/${we.sets.length} сетов · ${ex?.bodyPart ?? ''}`}
                                                 </div>
                                             </div>
+                                            <button
+                                                type="button"
+                                                className="reorder-btn"
+                                                aria-label="Выше"
+                                                disabled={idx === 0}
+                                                onClick={() => moveExercise(we.id, -1)}
+                                            >
+                                                <IconChevronUp />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="reorder-btn"
+                                                aria-label="Ниже"
+                                                disabled={idx === sorted.length - 1}
+                                                onClick={() => moveExercise(we.id, 1)}
+                                            >
+                                                <IconChevronDown />
+                                            </button>
                                         </div>
                                     ) : (
                                         <Link className="exercise-row grow" to={`/workout/${workout.id}/exercise/${we.id}`}>
                                             <div className="grow">
                                                 <div style={{ fontWeight: 600 }}>{ex?.name ?? 'Упражнение'}</div>
                                                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                                                    {done}/{we.sets.length} сетов · {ex?.bodyPart}
+                                                    {ex?.bodyPart === 'Кардио'
+                                                        ? cardioSummary(we) || 'Кардио'
+                                                        : `${done}/${we.sets.length} сетов · ${ex?.bodyPart ?? ''}`}
                                                 </div>
                                             </div>
                                             <span className="chevron">

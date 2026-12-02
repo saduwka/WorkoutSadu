@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { db } from '../lib/db'
 import { bestWeight } from '../lib/pr'
+import { EMPTY_LIST } from '../lib/hooks'
 import { formatVolume, workoutVolume } from '../lib/utils'
 
 type Range = '7д' | 'Месяц' | '3М' | 'Всё'
@@ -17,8 +18,9 @@ function rangeStart(range: Range): Date | null {
 }
 
 export function ProgressPage() {
-    const workouts = useLiveQuery(() => db.workouts.orderBy('date').toArray(), []) ?? []
-    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
+    const allWorkouts = useLiveQuery(() => db.workouts.orderBy('date').toArray(), []) ?? EMPTY_LIST
+    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
+    const workouts = useMemo(() => allWorkouts.filter((w) => w.finishedAt), [allWorkouts])
     const [range, setRange] = useState<Range>('Месяц')
     const [tab, setTab] = useState(0)
 
@@ -51,10 +53,10 @@ export function ProgressPage() {
     }, [filtered, exercises])
 
     const records = useMemo(() => {
-        const list: { name: string; weight: number; bodyPart: string }[] = []
+        const list: { id: string; name: string; weight: number; bodyPart: string }[] = []
         for (const ex of exercises) {
             const best = bestWeight(ex.id, workouts)
-            if (best && best > 0) list.push({ name: ex.name, weight: best, bodyPart: ex.bodyPart })
+            if (best && best > 0) list.push({ id: ex.id, name: ex.name, weight: best, bodyPart: ex.bodyPart })
         }
         return list.sort((a, b) => b.weight - a.weight)
     }, [exercises, workouts])
@@ -136,7 +138,7 @@ export function ProgressPage() {
                             </div>
                         )}
                         {records.map((r, i) => (
-                            <div key={r.name}>
+                            <div key={r.id}>
                                 {i > 0 && <div className="divider" />}
                                 <div className="row space-between" style={{ padding: '14px 16px' }}>
                                     <div>

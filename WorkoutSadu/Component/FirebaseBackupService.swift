@@ -50,6 +50,12 @@ struct BackupWorkoutExercise: Codable {
     let exerciseId: String
     let timerSeconds: Int?
     let sets: [BackupWorkoutSet]
+    var distance: Double? = nil
+    var cardioTimeSeconds: Int? = nil
+    var cardioHeartRateBpm: Int? = nil
+    var cardioSteps: Int? = nil
+    var cardioStepsPerMin: Double? = nil
+    var cardioPowerWatts: Double? = nil
 }
 
 struct BackupWorkout: Codable {
@@ -197,7 +203,13 @@ enum BackupPayloadBuilder {
                             timerSeconds: we.timerSeconds,
                             sets: we.workoutSets.sorted { $0.order < $1.order }.map { s in
                                 BackupWorkoutSet(id: s.id.uuidString, order: s.order, reps: s.reps, weight: s.weight, isCompleted: s.isCompleted, completedAt: s.completedAt)
-                            }
+                            },
+                            distance: we.distance,
+                            cardioTimeSeconds: we.cardioTimeSeconds,
+                            cardioHeartRateBpm: we.cardioHeartRateBpm,
+                            cardioSteps: we.cardioSteps,
+                            cardioStepsPerMin: we.cardioStepsPerMin,
+                            cardioPowerWatts: we.cardioPowerWatts
                         )
                     }
                 )
@@ -385,6 +397,12 @@ final class FirebaseBackupService {
                 guard let ex = exerciseMap[bwe.exerciseId] else { continue }
                 let we = WorkoutExercise(exercise: ex, timerSeconds: bwe.timerSeconds, order: bwe.order)
                 if let uid = UUID(uuidString: bwe.id) { we.id = uid }
+                we.distance = bwe.distance
+                we.cardioTimeSeconds = bwe.cardioTimeSeconds
+                we.cardioHeartRateBpm = bwe.cardioHeartRateBpm
+                we.cardioSteps = bwe.cardioSteps
+                we.cardioStepsPerMin = bwe.cardioStepsPerMin
+                we.cardioPowerWatts = bwe.cardioPowerWatts
                 we.workout = w
                 context.insert(we)
                 

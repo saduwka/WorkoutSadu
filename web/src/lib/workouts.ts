@@ -1,6 +1,37 @@
 import { db, newId, nowIso } from './db'
 import type { Exercise, Template, Workout, WorkoutExercise, WorkoutSet } from './types'
 
+/**
+ * Атомарно изменяет тренировку: чтение и запись в одной rw-транзакции,
+ * поэтому быстрые последовательные правки не затирают друг друга.
+ */
+export async function mutateWorkout(id: string, mutator: (w: Workout) => void): Promise<Workout | undefined> {
+    return db.transaction('rw', db.workouts, async () => {
+        const current = await db.workouts.get(id)
+        if (!current) return undefined
+        mutator(current)
+        await db.workouts.put(current)
+        return current
+    })
+}
+
+export function isEmptyDraft(w: Workout): boolean {
+    return !w.startedAt && !w.finishedAt && w.exercises.length === 0 && !w.name.trim()
+}
+
+/** Удаляет черновик, если в нём ничего нет (созданный «+» и сразу закрытый). */
+export async function discardIfEmptyDraft(id: string): Promise<void> {
+    await db.transaction('rw', db.workouts, async () => {
+        const w = await db.workouts.get(id)
+        if (w && isEmptyDraft(w)) await db.workouts.delete(id)
+    })
+}
+
+export async function purgeEmptyDrafts(exceptId?: string): Promise<void> {
+    const drafts = await db.workouts.filter((w) => w.id !== exceptId && isEmptyDraft(w)).primaryKeys()
+    if (drafts.length) await db.workouts.bulkDelete(drafts)
+}
+
 export async function createEmptyWorkout(): Promise<string> {
     const id = newId()
     const workout: Workout = {
@@ -42,7 +73,7 @@ export async function startWorkoutFromTemplate(template: Template): Promise<stri
         .map((te, index) => {
             const sets: WorkoutSet[] = Array.from({ length: Math.max(1, te.defaultSets) }, (_, i) => ({
                 id: newId(),
-                order: i,
+                order: i + 1,
                 reps: te.defaultReps,
                 weight: te.defaultWeight,
                 isCompleted: false,

@@ -174,3 +174,11 @@ export function IconMore(props: Props) {
         </svg>
     )
 }
+
+export function IconChevronLeft(props: Props) {
+    return (
+        <svg viewBox="0 0 24 24" {...props}>
+            <path d="M15 6l-6 6 6 6" />
+        </svg>
+    )
+}
