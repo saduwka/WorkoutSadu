@@ -336,14 +336,16 @@ export function ExercisePage() {
                                         onSet={(v) => setSetValue(set.id, 'reps', v)}
                                     />
                                     <div style={{ flex: 1 }} />
-                                    <button
-                                        type="button"
-                                        className={`check-btn ${set.isCompleted ? 'on' : ''}`}
-                                        onClick={() => toggleSet(set.id)}
-                                        aria-label={set.isCompleted ? 'Снять отметку' : 'Отметить сет'}
-                                    >
-                                        {set.isCompleted ? <IconCheckFilled /> : <IconCircle />}
-                                    </button>
+                                    {!editingSets && (
+                                        <button
+                                            type="button"
+                                            className={`check-btn ${set.isCompleted ? 'on' : ''}`}
+                                            onClick={() => toggleSet(set.id)}
+                                            aria-label={set.isCompleted ? 'Снять отметку' : 'Отметить сет'}
+                                        >
+                                            {set.isCompleted ? <IconCheckFilled /> : <IconCircle />}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         ))}
