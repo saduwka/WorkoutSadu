@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { db } from '../lib/db'
 import { bestWeight } from '../lib/pr'
 import { EMPTY_LIST } from '../lib/hooks'
-import { formatVolume, workoutVolume } from '../lib/utils'
+import { formatVolume, workoutVolume, formatKg } from '../lib/utils'
 
 type Range = '7д' | 'Месяц' | '3М' | 'Всё'
 
@@ -56,7 +56,7 @@ export function ProgressPage() {
         const list: { id: string; name: string; weight: number; bodyPart: string }[] = []
         for (const ex of exercises) {
             const best = bestWeight(ex.id, workouts)
-            if (best && best > 0) list.push({ id: ex.id, name: ex.name, weight: best, bodyPart: ex.bodyPart })
+            if (best != null && Number.isFinite(best) && best !== 0) list.push({ id: ex.id, name: ex.name, weight: best, bodyPart: ex.bodyPart })
         }
         return list.sort((a, b) => b.weight - a.weight)
     }, [exercises, workouts])
@@ -148,7 +148,7 @@ export function ProgressPage() {
                                         </div>
                                     </div>
                                     <div className="text-gold" style={{ fontWeight: 700 }}>
-                                        {r.weight.toFixed(1)} кг
+                                        {formatKg(r.weight)}
                                     </div>
                                 </div>
                             </div>

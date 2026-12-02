@@ -21,6 +21,11 @@ function historicalSets(
     )
 }
 
+/** Объём сета: вес с помощью (отрицательный) в тоннаж не идёт. */
+export function setVolume(s: Pick<WorkoutSet, 'weight' | 'reps'>): number {
+    return Math.max(0, s.weight) * s.reps
+}
+
 export function checkPR(
     set: WorkoutSet,
     exerciseId: string,
@@ -29,9 +34,11 @@ export function checkPR(
     if (!set.isCompleted || set.weight === 0) return null
     const hist = historicalSets(workouts, exerciseId, set.id)
     if (!hist.length) return null
-    const prevMaxWeight = hist.reduce((m, s) => Math.max(m, s.weight), 0)
-    const prevMaxVolume = hist.reduce((m, s) => Math.max(m, s.weight * s.reps), 0)
-    const currentVolume = set.weight * set.reps
+    // Отрицательный вес — помощь (гравитрон и т.п.): меньше помощи = прогресс,
+    // поэтому сравниваем с -Infinity, а объём считаем только по положительному весу.
+    const prevMaxWeight = hist.reduce((m, s) => Math.max(m, s.weight), -Infinity)
+    const prevMaxVolume = hist.reduce((m, s) => Math.max(m, setVolume(s)), 0)
+    const currentVolume = setVolume(set)
     const types: PRType[] = []
     let newMaxWeight: number | undefined
     let newMaxVolume: number | undefined
@@ -49,7 +56,7 @@ export function checkPR(
 export function bestWeight(exerciseId: string, workouts: Workout[]): number | null {
     const hist = historicalSets(workouts, exerciseId)
     if (!hist.length) return null
-    return hist.reduce((m, s) => Math.max(m, s.weight), 0)
+    return hist.reduce((m, s) => Math.max(m, s.weight), -Infinity)
 }
 
 export function workingWeight(
@@ -60,7 +67,7 @@ export function workingWeight(
         .map((w) => {
             const we = w.exercises.find((e) => e.exerciseId === exerciseId)
             if (!we) return null
-            const completed = we.sets.filter((s) => s.isCompleted && s.weight > 0)
+            const completed = we.sets.filter((s) => s.isCompleted && s.weight !== 0)
             if (!completed.length) return null
             return { date: w.date, sets: completed }
         })
@@ -72,8 +79,9 @@ export function workingWeight(
 
     const points: { weight: number; reps: number }[] = []
     for (const s of last) {
-        const max = s.sets.reduce((m, x) => Math.max(m, x.weight), 0)
-        const working = s.sets.filter((x) => x.weight >= max * 0.7)
+        const max = s.sets.reduce((m, x) => Math.max(m, x.weight), -Infinity)
+        // Рабочие сеты: в пределах 30% от лучшего (для веса с помощью тоже работает).
+        const working = s.sets.filter((x) => x.weight >= max - Math.abs(max) * 0.3)
         for (const x of working) points.push({ weight: x.weight, reps: x.reps })
     }
     if (!points.length) return null
@@ -90,8 +98,9 @@ export function weightHistory(
     for (const w of workouts) {
         for (const we of w.exercises) {
             if (we.exerciseId !== exerciseId) continue
-            const max = we.sets.filter((s) => s.isCompleted).reduce((m, s) => Math.max(m, s.weight), 0)
-            if (max > 0) points.push({ date: w.date, weight: max })
+            const done = we.sets.filter((s) => s.isCompleted && s.weight !== 0)
+            if (!done.length) continue
+            points.push({ date: w.date, weight: Math.max(...done.map((s) => s.weight)) })
         }
     }
     return points.sort((a, b) => a.date.localeCompare(b.date))

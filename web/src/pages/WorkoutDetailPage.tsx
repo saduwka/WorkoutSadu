@@ -7,7 +7,7 @@ import { burnedCalories } from '../lib/calories'
 import { db } from '../lib/db'
 import { EMPTY_LIST } from '../lib/hooks'
 import { useBodyWeight } from '../lib/profile'
-import { formatDate, formatElapsed, workoutDurationSeconds } from '../lib/utils'
+import { formatDate, formatElapsed, workoutDurationSeconds, formatKg } from '../lib/utils'
 import { saveWorkoutAsTemplate } from '../lib/workouts'
 
 export function WorkoutDetailPage() {
@@ -83,7 +83,8 @@ export function WorkoutDetailPage() {
                     {sorted.map((we, idx) => {
                         const ex = exerciseMap.get(we.exerciseId)
                         const done = we.sets.filter((s) => s.isCompleted)
-                        const maxW = done.reduce((m, s) => Math.max(m, s.weight), 0)
+                        const weighted = done.filter((s) => s.weight !== 0)
+                        const maxW = weighted.length ? Math.max(...weighted.map((s) => s.weight)) : 0
                         return (
                             <div key={we.id}>
                                 {idx > 0 && <div className="divider" />}
@@ -93,7 +94,7 @@ export function WorkoutDetailPage() {
                                         <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
                                             {ex?.bodyPart === 'Кардио'
                                                 ? cardioSummary(we) || 'Кардио'
-                                                : `${done.length} сетов${maxW > 0 ? ` · макс ${maxW} кг` : ''}`}
+                                                : `${done.length} сетов${maxW !== 0 ? ` · макс ${formatKg(maxW)}` : ''}`}
                                         </div>
                                     </div>
                                 </Link>

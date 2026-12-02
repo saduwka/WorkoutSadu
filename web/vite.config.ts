@@ -8,7 +8,7 @@ export default defineConfig({
         react(),
         VitePWA({
             registerType: 'prompt',
-            includeAssets: ['favicon.svg'],
+            includeAssets: ['apple-touch-icon.png', 'favicon-64.png'],
             workbox: {
                 globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
             },
@@ -16,6 +16,7 @@ export default defineConfig({
                 name: 'WorkoutSadu',
                 short_name: 'WorkoutSadu',
                 description: 'Тренировки',
+                lang: 'ru',
                 theme_color: '#0e0e12',
                 background_color: '#0e0e12',
                 display: 'standalone',
@@ -32,6 +33,12 @@ export default defineConfig({
                         src: 'pwa-512.png',
                         sizes: '512x512',
                         type: 'image/png',
+                    },
+                    {
+                        src: 'pwa-maskable-512.png',
+                        sizes: '512x512',
+                        type: 'image/png',
+                        purpose: 'maskable',
                     },
                 ],
             },
