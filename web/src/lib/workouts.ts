@@ -142,3 +142,17 @@ export async function ensureExercise(name: string, bodyPart: string): Promise<Ex
     await db.exercises.put(exercise)
     return exercise
 }
+
+/**
+ * Правка времени завершённой тренировки (как EditWorkoutTimeSheet в iOS):
+ * date приравнивается к началу. Возвращает false, если конец раньше начала.
+ */
+export async function updateWorkoutTimes(id: string, startedAt: string, finishedAt: string): Promise<boolean> {
+    if (new Date(finishedAt).getTime() < new Date(startedAt).getTime()) return false
+    await mutateWorkout(id, (w) => {
+        w.startedAt = startedAt
+        w.finishedAt = finishedAt
+        w.date = startedAt
+    })
+    return true
+}

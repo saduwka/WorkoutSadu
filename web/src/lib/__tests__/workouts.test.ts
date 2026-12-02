@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db'
-import { createEmptyWorkout, discardIfEmptyDraft, mutateWorkout, purgeEmptyDrafts } from '../workouts'
+import { createEmptyWorkout, discardIfEmptyDraft, mutateWorkout, purgeEmptyDrafts, updateWorkoutTimes } from '../workouts'
+import { fromLocalInput, toLocalInput } from '../utils'
+import type { Workout } from '../types'
 
 beforeEach(async () => {
     await Promise.all(db.tables.map((t) => t.clear()))
@@ -52,5 +54,32 @@ describe('empty drafts', () => {
         expect(await db.workouts.count()).toBe(1)
         expect(await db.workouts.get(b)).toBeDefined()
         expect(await db.workouts.get(a)).toBeUndefined()
+    })
+})
+
+describe('updateWorkoutTimes', () => {
+    it('sets start/end and moves date to start; rejects end before start', async () => {
+        const id = 'wt-1'
+        await db.workouts.put({
+            id,
+            name: 'T',
+            date: '2026-01-01T10:00:00.000Z',
+            startedAt: '2026-01-01T10:00:00.000Z',
+            finishedAt: '2026-01-01T11:00:00.000Z',
+            exercises: [],
+        } as unknown as Workout)
+        expect(await updateWorkoutTimes(id, '2026-01-02T09:00:00.000Z', '2026-01-02T08:00:00.000Z')).toBe(false)
+        expect((await db.workouts.get(id))?.startedAt).toBe('2026-01-01T10:00:00.000Z')
+        expect(await updateWorkoutTimes(id, '2026-01-02T09:00:00.000Z', '2026-01-02T10:15:00.000Z')).toBe(true)
+        const w = await db.workouts.get(id)
+        expect(w?.date).toBe('2026-01-02T09:00:00.000Z')
+        expect(w?.finishedAt).toBe('2026-01-02T10:15:00.000Z')
+    })
+
+    it('round-trips datetime-local values', () => {
+        const iso = new Date(2026, 11, 2, 18, 5).toISOString()
+        expect(toLocalInput(iso)).toBe('2026-12-02T18:05')
+        expect(fromLocalInput('2026-12-02T18:05')).toBe(iso)
+        expect(fromLocalInput('')).toBeNull()
     })
 })
