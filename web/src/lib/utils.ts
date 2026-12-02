@@ -74,3 +74,22 @@ export function networkErrorMessage(error: unknown): string {
 export function formatKg(v: number): string {
     return `${v.toFixed(1).replace('-', '−')} кг`
 }
+
+/** ISO → значение для <input type="datetime-local"> в локальном времени. */
+export function toLocalInput(iso: string): string {
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return ''
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Значение datetime-local (локальное время) → ISO или null, если пусто/некорректно. */
+export function fromLocalInput(value: string): string | null {
+    if (!value) return null
+    const d = new Date(value)
+    return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
+export function formatTime(iso: string): string {
+    return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+}

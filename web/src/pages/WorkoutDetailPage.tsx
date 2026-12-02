@@ -2,13 +2,15 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { cardioSummary } from '../lib/cardio'
-import { IconClock, IconFlame } from '../components/Icons'
+import { EditWorkoutTimeSheet } from '../components/EditWorkoutTimeSheet'
+import { IconChevronLeft, IconClock, IconFlame, IconMore } from '../components/Icons'
+import { autoBackupAfterFinish } from '../lib/backup'
 import { burnedCalories } from '../lib/calories'
 import { db } from '../lib/db'
 import { EMPTY_LIST } from '../lib/hooks'
 import { useBodyWeight } from '../lib/profile'
-import { formatDate, formatElapsed, workoutDurationSeconds, formatKg } from '../lib/utils'
-import { saveWorkoutAsTemplate } from '../lib/workouts'
+import { formatDate, formatElapsed, formatKg, formatTime, workoutDurationSeconds } from '../lib/utils'
+import { saveWorkoutAsTemplate, updateWorkoutTimes } from '../lib/workouts'
 
 export function WorkoutDetailPage() {
     const { id } = useParams()
@@ -17,14 +19,21 @@ export function WorkoutDetailPage() {
     const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
     const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
     const [toast, setToast] = useState('')
+    const [menuOpen, setMenuOpen] = useState(false)
+    const [editingTime, setEditingTime] = useState(false)
+
+    function showToast(text: string) {
+        setToast(text)
+        window.setTimeout(() => setToast(''), 2000)
+    }
     const weightKg = useBodyWeight()
 
     if (!workout) {
         return (
             <div className="screen">
                 <div className="nav">
-                    <button type="button" className="nav-side" onClick={() => navigate('/')}>
-                        ‹
+                    <button type="button" className="nav-side" onClick={() => navigate('/')} aria-label="Назад">
+                        <IconChevronLeft />
                     </button>
                     <div className="nav-title">ТРЕНИРОВКА</div>
                     <div className="nav-side" />
@@ -39,25 +48,54 @@ export function WorkoutDetailPage() {
 
     return (
         <div className="screen">
-            <div className="nav">
-                <button type="button" className="nav-side" onClick={() => navigate('/')}>
-                    ‹
+            <div className="nav nav-wrap">
+                <button type="button" className="nav-side" onClick={() => navigate('/')} aria-label="Назад">
+                    <IconChevronLeft />
                 </button>
                 <div className="nav-title">ТРЕНИРОВКА</div>
-                <button
-                    type="button"
-                    className="nav-side wide"
-                    onClick={async () => {
-                        await saveWorkoutAsTemplate(workout, exerciseMap)
-                        setToast('Шаблон сохранён')
-                        window.setTimeout(() => setToast(''), 2000)
-                    }}
-                >
-                    <span className="btn-text">Шаблон</span>
+                <button type="button" className="nav-side" onClick={() => setMenuOpen((v) => !v)} aria-label="Меню">
+                    <IconMore />
                 </button>
+                {menuOpen && (
+                    <div className="menu">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setMenuOpen(false)
+                                setEditingTime(true)
+                            }}
+                        >
+                            Редактировать время
+                        </button>
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                setMenuOpen(false)
+                                await saveWorkoutAsTemplate(workout, exerciseMap)
+                                showToast('Шаблон сохранён')
+                            }}
+                        >
+                            Сохранить шаблон
+                        </button>
+                    </div>
+                )}
             </div>
 
-            <div className="scroll stack">
+            {editingTime && (
+                <EditWorkoutTimeSheet
+                    workout={workout}
+                    onCancel={() => setEditingTime(false)}
+                    onSave={async (startedAt, finishedAt) => {
+                        const ok = await updateWorkoutTimes(workout.id, startedAt, finishedAt)
+                        if (!ok) return
+                        setEditingTime(false)
+                        showToast('Время обновлено')
+                        void autoBackupAfterFinish()
+                    }}
+                />
+            )}
+
+            <div className="scroll stack" onClick={() => menuOpen && setMenuOpen(false)}>
                 <div className="dark-card card-pad anim-fade-up">
                     <div className="display" style={{ fontSize: 32 }}>
                         {workout.name || 'Тренировка'}
@@ -65,6 +103,9 @@ export function WorkoutDetailPage() {
                     <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
                         <span className="muted" style={{ fontSize: 12 }}>
                             {formatDate(workout.date)}
+                            {workout.startedAt && workout.finishedAt
+                                ? ` · ${formatTime(workout.startedAt)}–${formatTime(workout.finishedAt)}`
+                                : ''}
                         </span>
                         {dur != null && dur > 0 && (
                             <span className="stat-pill text-accent">
