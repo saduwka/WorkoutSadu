@@ -451,15 +451,16 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 .set-row {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 16px;
+    gap: 8px;
+    padding: 14px 12px;
     transition: opacity 0.2s var(--ease-spring);
 }
 
 .set-row.done { opacity: 0.5; }
 
 .set-num {
-    width: 24px;
+    width: 18px;
+    flex-shrink: 0;
     font-size: 14px;
     font-weight: 500;
     color: var(--muted);
@@ -489,7 +490,7 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 }
 
 .bubble .controls button {
-    width: 38px;
+    width: 34px;
     height: 38px;
     display: grid;
     place-items: center;
@@ -538,6 +539,7 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
 }
 
 .check-btn {
+    flex-shrink: 0;
     width: 36px;
     height: 36px;
     display: grid;
@@ -944,4 +946,17 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
     .launch-welcome .lw-date,
     .launch-welcome .lw-greeting,
     .launch-welcome .lw-name { transition: none; }
+}
+
+@media (max-width: 400px) {
+    .bubble .controls button { width: 30px; }
+}
+
+@media (max-width: 350px) {
+    .set-row { gap: 4px; padding: 12px 6px; }
+    .bubble .controls button { width: 26px; }
+    .bubble .val { min-width: 38px; font-size: 14px; }
+    .bubble .controls .val.long { font-size: 12px; min-width: 44px; }
+    .bubble .val-input { width: 64px; }
+    .minus-btn { padding-left: 4px; }
 }
