@@ -28,6 +28,7 @@ export function checkPR(
 ): PRResult | null {
     if (!set.isCompleted || set.weight === 0) return null
     const hist = historicalSets(workouts, exerciseId, set.id)
+    if (!hist.length) return null
     const prevMaxWeight = hist.reduce((m, s) => Math.max(m, s.weight), 0)
     const prevMaxVolume = hist.reduce((m, s) => Math.max(m, s.weight * s.reps), 0)
     const currentVolume = set.weight * set.reps

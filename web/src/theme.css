@@ -418,6 +418,26 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
     line-height: 1.1;
 }
 
+.rest-mini {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+}
+
+.rest-mini .time {
+    flex: 1;
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--accent);
+}
+
+.bubble .controls button:disabled {
+    opacity: 0.3;
+}
+
 .banner {
     display: flex;
     align-items: center;

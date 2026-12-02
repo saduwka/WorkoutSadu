@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { IconClock, IconFlame } from '../components/Icons'
 import { burnedCalories } from '../lib/calories'
 import { db } from '../lib/db'
+import { EMPTY_LIST } from '../lib/hooks'
 import { formatDate, formatElapsed, workoutDurationSeconds } from '../lib/utils'
 import { saveWorkoutAsTemplate } from '../lib/workouts'
 
@@ -11,7 +12,7 @@ export function WorkoutDetailPage() {
     const { id } = useParams()
     const navigate = useNavigate()
     const workout = useLiveQuery(() => (id ? db.workouts.get(id) : undefined), [id])
-    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
+    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
     const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
     const [toast, setToast] = useState('')
 

@@ -13,7 +13,7 @@ curl http://127.0.0.1:8787/health
 ```
 
 - Порт: **8787**
-- Файлы: `data/latest.json` и `data/archive/backup-YYYY-MM-DD.json` (хранятся 30 дней)
+- Файлы: `data/latest.json` и `data/archive/backup-YYYY-MM-DDTHH-MM-SS.json` (копия на каждую выгрузку, хранятся 30 дней; пустой бэкап сервер отклоняет с 400)
 - В роутере закрепи постоянный IP малинки
 
 ## В приложении (Профиль → RASPBERRY PI)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import shutil
@@ -32,12 +33,32 @@ def ensure_dirs() -> None:
     ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
 
 
+DATA_SECTIONS = (
+    "exercises",
+    "workouts",
+    "templates",
+    "financeAccounts",
+    "financeTransactions",
+    "habits",
+    "habitEntries",
+    "todos",
+    "weeklyGoals",
+    "bodyProfiles",
+    "mealEntries",
+)
+
+
+def is_effectively_empty(payload: dict) -> bool:
+    return not any(isinstance(payload.get(k), list) and payload.get(k) for k in DATA_SECTIONS)
+
+
 def prune_archives() -> None:
     cutoff = date.today().toordinal() - RETENTION_DAYS
     for path in ARCHIVE_DIR.glob("backup-*.json"):
         stem = path.stem
         try:
-            d = date.fromisoformat(stem.removeprefix("backup-"))
+            # backup-YYYY-MM-DD.json (старый формат) и backup-YYYY-MM-DDTHH-MM-SS.json
+            d = date.fromisoformat(stem.removeprefix("backup-")[:10])
         except ValueError:
             continue
         if d.toordinal() < cutoff:
@@ -46,11 +67,11 @@ def prune_archives() -> None:
 
 def authorize(handler: BaseHTTPRequestHandler) -> bool:
     if not TOKEN:
-        handler.send_error(500, "BACKUP_TOKEN is not configured")
+        send_json(handler, 500, {"ok": False, "error": "BACKUP_TOKEN is not configured"})
         return False
     header = handler.headers.get("Authorization", "")
-    if header != f"Bearer {TOKEN}":
-        handler.send_error(401, "Unauthorized")
+    if not hmac.compare_digest(header.encode(), f"Bearer {TOKEN}".encode()):
+        send_json(handler, 401, {"ok": False, "error": "Unauthorized"})
         return False
     return True
 
@@ -122,30 +143,35 @@ class BackupHandler(BaseHTTPRequestHandler):
             raw = latest.read_bytes()
             send_bytes(self, 200, raw, "application/json")
             return
-        self.send_error(404, "Not found")
+        send_json(self, 404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         if path != "/backup":
-            self.send_error(404, "Not found")
+            send_json(self, 404, {"ok": False, "error": "Not found"})
             return
         if not authorize(self):
             return
 
         length = int(self.headers.get("Content-Length", "0"))
         if length <= 0 or length > MAX_BODY:
-            self.send_error(400, "Invalid Content-Length")
+            send_json(self, 400, {"ok": False, "error": "Invalid Content-Length"})
             return
 
         raw = self.rfile.read(length)
         try:
             payload = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            self.send_error(400, "Body must be valid JSON")
+            send_json(self, 400, {"ok": False, "error": "Body must be valid JSON"})
             return
 
         if not isinstance(payload, dict):
-            self.send_error(400, "JSON root must be an object")
+            send_json(self, 400, {"ok": False, "error": "JSON root must be an object"})
+            return
+
+        if is_effectively_empty(payload):
+            # Не даём пустому клиенту (новый браузер, сброшенное приложение) затереть бэкап.
+            send_json(self, 400, {"ok": False, "error": "Empty backup rejected"})
             return
 
         ensure_dirs()
@@ -154,8 +180,8 @@ class BackupHandler(BaseHTTPRequestHandler):
         tmp.write_bytes(raw)
         tmp.replace(latest)
 
-        today = date.today().isoformat()
-        archive = ARCHIVE_DIR / f"backup-{today}.json"
+        stamp = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+        archive = ARCHIVE_DIR / f"backup-{stamp}.json"
         shutil.copy2(latest, archive)
         prune_archives()
 

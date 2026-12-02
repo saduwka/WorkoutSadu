@@ -1,25 +1,23 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { BubbleStepper } from '../components/BubbleStepper'
-import { IconCheckFilled, IconChevronUp, IconCircle, IconDumbbell, IconPlusCircle, IconTrophy } from '../components/Icons'
+import {
+    IconCheckFilled,
+    IconChevronDown,
+    IconChevronUp,
+    IconCircle,
+    IconDumbbell,
+    IconMinusCircle,
+    IconPlusCircle,
+    IconTrophy,
+} from '../components/Icons'
 import { db, newId, nowIso } from '../lib/db'
 import { bestWeight, checkPR, weightHistory, workingWeight, type PRResult } from '../lib/pr'
-import { restTimer } from '../lib/restTimer'
+import { EMPTY_LIST, useDebouncedField } from '../lib/hooks'
+import { restTimer, unlockAudio, useRestTimer } from '../lib/restTimer'
 import type { Workout, WorkoutSet } from '../lib/types'
-
-function useRestTimer() {
-    return useSyncExternalStore(
-        (cb) => restTimer.subscribe(cb),
-        () => ({
-            remaining: restTimer.remaining,
-            exerciseId: restTimer.exerciseId,
-            alerting: restTimer.alerting,
-            isRunning: restTimer.isRunning,
-            timeString: restTimer.timeString(),
-        }),
-    )
-}
+import { mutateWorkout } from '../lib/workouts'
 
 function WeightChart({ points }: { points: { date: string; weight: number }[] }) {
     if (points.length < 2) return null
@@ -53,22 +51,27 @@ export function ExercisePage() {
     const { id, weId } = useParams()
     const navigate = useNavigate()
     const workout = useLiveQuery(() => (id ? db.workouts.get(id) : undefined), [id])
-    const allWorkouts = useLiveQuery(() => db.workouts.toArray(), []) ?? []
-    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
+    const allWorkouts = useLiveQuery(() => db.workouts.toArray(), []) ?? EMPTY_LIST
+    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
     const rest = useRestTimer()
     const [showHistory, setShowHistory] = useState(false)
+    const [editingSets, setEditingSets] = useState(false)
     const [pr, setPr] = useState<PRResult | null>(null)
 
     const we = workout?.exercises.find((e) => e.id === weId)
     const exercise = exercises.find((e) => e.id === we?.exerciseId)
     const isCardio = exercise?.bodyPart === 'Кардио'
 
-    const history = useMemo(
-        () => (we ? weightHistory(we.exerciseId, allWorkouts) : []),
-        [we, allWorkouts],
-    )
-    const best = we ? bestWeight(we.exerciseId, allWorkouts) : null
-    const working = we ? workingWeight(we.exerciseId, allWorkouts) : null
+    const exerciseId = we?.exerciseId
+    const history = exerciseId ? weightHistory(exerciseId, allWorkouts) : []
+    const best = exerciseId ? bestWeight(exerciseId, allWorkouts) : null
+    const working = exerciseId ? workingWeight(exerciseId, allWorkouts) : null
+    const noteField = useDebouncedField(we?.note ?? '', (value) => {
+        void updateWorkout((w) => {
+            const target = w.exercises.find((e) => e.id === weId)
+            if (target) target.note = value || null
+        })
+    })
 
     useEffect(() => {
         if (pr) {
@@ -78,40 +81,59 @@ export function ExercisePage() {
     }, [pr])
 
     async function updateWorkout(mutator: (w: Workout) => void) {
-        if (!workout) return
-        const next = structuredClone(workout)
-        mutator(next)
-        await db.workouts.put(next)
+        if (!id) return
+        await mutateWorkout(id, mutator)
     }
 
-    async function patchSet(setId: string, patch: Partial<WorkoutSet>) {
+    async function stepSet(setId: string, field: 'weight' | 'reps', delta: number, min: number) {
         await updateWorkout((w) => {
-            const target = w.exercises.find((e) => e.id === weId)
-            const set = target?.sets.find((s) => s.id === setId)
+            const set = w.exercises.find((e) => e.id === weId)?.sets.find((s) => s.id === setId)
             if (!set) return
-            Object.assign(set, patch)
+            const next = Number((set[field] + delta).toFixed(2))
+            if (next >= min) set[field] = field === 'reps' ? Math.round(next) : next
         })
     }
 
-    async function completeSet(setId: string) {
+    async function toggleSet(setId: string) {
         if (!we || !workout) return
-        const set = we.sets.find((s) => s.id === setId)
-        if (!set || set.isCompleted) return
-
+        unlockAudio()
+        let completed: WorkoutSet | null = null
         await updateWorkout((w) => {
-            const target = w.exercises.find((e) => e.id === weId)
-            const s = target?.sets.find((x) => x.id === setId)
+            if (!w.startedAt && !w.finishedAt) w.startedAt = nowIso()
+            const s = w.exercises.find((e) => e.id === weId)?.sets.find((x) => x.id === setId)
             if (!s) return
-            s.isCompleted = true
-            s.completedAt = nowIso()
+            if (s.isCompleted) {
+                s.isCompleted = false
+                s.completedAt = null
+            } else {
+                s.isCompleted = true
+                s.completedAt = nowIso()
+                completed = { ...s }
+            }
         })
 
-        const updated: WorkoutSet = { ...set, isCompleted: true, completedAt: nowIso() }
-        const result = checkPR(updated, we.exerciseId, allWorkouts)
+        if (!completed) {
+            if (rest.exerciseId === we.id) restTimer.stop()
+            return
+        }
+        const result = checkPR(completed, we.exerciseId, allWorkouts)
         if (result) setPr(result)
 
-        const secs = we.timerSeconds && we.timerSeconds > 0 ? we.timerSeconds : 90
-        restTimer.start(secs, we.id)
+        if (!workout.finishedAt) {
+            const secs = we.timerSeconds && we.timerSeconds > 0 ? we.timerSeconds : 90
+            restTimer.start(secs, we.id)
+        }
+    }
+
+    async function deleteSet(setId: string) {
+        await updateWorkout((w) => {
+            const target = w.exercises.find((e) => e.id === weId)
+            if (!target) return
+            target.sets = target.sets
+                .filter((s) => s.id !== setId)
+                .sort((a, b) => a.order - b.order)
+                .map((s, i) => ({ ...s, order: i + 1 }))
+        })
     }
 
     async function addSet() {
@@ -130,21 +152,23 @@ export function ExercisePage() {
         })
     }
 
-    async function saveNote(note: string) {
-        await updateWorkout((w) => {
-            const target = w.exercises.find((e) => e.id === weId)
-            if (target) target.note = note || null
-        })
+    function back() {
+        noteField.onBlur()
+        navigate(workout?.finishedAt ? `/workout/${id}/detail` : `/workout/${id}`)
     }
 
     async function done() {
-        await updateWorkout((w) => {
-            const target = w.exercises.find((e) => e.id === weId)
-            if (!target) return
-            target.sets = target.sets.filter((s) => s.isCompleted)
-        })
-        if (rest.exerciseId === weId) restTimer.stop()
-        navigate(`/workout/${id}`)
+        noteField.onBlur()
+        const completedCount = we?.sets.filter((s) => s.isCompleted).length ?? 0
+        if (completedCount > 0) {
+            // Как в iOS: «Готово» убирает невыполненные сеты. Если не выполнен ни один — ничего не удаляем.
+            await updateWorkout((w) => {
+                const target = w.exercises.find((e) => e.id === weId)
+                if (!target) return
+                target.sets = target.sets.filter((s) => s.isCompleted)
+            })
+        }
+        back()
     }
 
     if (!workout || !we || !exercise) {
@@ -168,7 +192,9 @@ export function ExercisePage() {
     return (
         <div className="screen">
             <div className="nav">
-                <div className="nav-side" />
+                <button type="button" className="nav-side" onClick={back} aria-label="Назад">
+                    <IconChevronDown />
+                </button>
                 <div className="nav-title">{exercise.name}</div>
                 <button type="button" className="nav-side wide accent btn-done" onClick={done}>
                     Готово
@@ -180,9 +206,17 @@ export function ExercisePage() {
                     <div className="dark-card accent-border rest-big anim-fade-up">
                         <div className="section-label">ОТДЫХ</div>
                         <div className="time">{rest.timeString}</div>
-                        <button type="button" className="btn-text" style={{ marginTop: 8 }} onClick={() => restTimer.stop()}>
-                            Пропустить
-                        </button>
+                        <div className="row" style={{ justifyContent: 'center', gap: 18, marginTop: 8 }}>
+                            <button type="button" className="btn-text" onClick={() => restTimer.adjust(-15)}>
+                                −15с
+                            </button>
+                            <button type="button" className="btn-text" onClick={() => restTimer.stop()}>
+                                Пропустить
+                            </button>
+                            <button type="button" className="btn-text" onClick={() => restTimer.adjust(15)}>
+                                +15с
+                            </button>
+                        </div>
                     </div>
                 )}
 
@@ -233,21 +267,39 @@ export function ExercisePage() {
                     <div className="dark-card">
                         <div className="row space-between" style={{ padding: '14px 16px 6px' }}>
                             <span className="section-label">СЕТЫ</span>
-                            <span className="muted" style={{ fontSize: 11, paddingRight: 16 }}>
-                                {doneCount} из {sorted.length}
+                            <span className="row" style={{ gap: 12 }}>
+                                <span className="muted" style={{ fontSize: 11 }}>
+                                    {doneCount} из {sorted.length}
+                                </span>
+                                {sorted.length > 0 && (
+                                    <button type="button" className="btn-text" onClick={() => setEditingSets((v) => !v)}>
+                                        {editingSets ? 'Готово' : 'Изменить'}
+                                    </button>
+                                )}
                             </span>
                         </div>
                         {sorted.map((set, idx) => (
                             <div key={set.id}>
                                 {idx > 0 && <div className="divider" />}
                                 <div className={`set-row ${set.isCompleted ? 'done' : ''}`}>
+                                    {editingSets && (
+                                        <button
+                                            type="button"
+                                            className="minus-btn"
+                                            aria-label="Удалить сет"
+                                            onClick={() => deleteSet(set.id)}
+                                        >
+                                            <IconMinusCircle />
+                                        </button>
+                                    )}
                                     <div className="set-num">{idx + 1}</div>
                                     <BubbleStepper
                                         label="КГ"
                                         value={set.weight}
                                         step={2.5}
                                         decimals={1}
-                                        onChange={(v) => patchSet(set.id, { weight: v })}
+                                        min={0}
+                                        onStep={(delta) => stepSet(set.id, 'weight', delta, 0)}
                                     />
                                     <BubbleStepper
                                         label="ПОВТ"
@@ -256,14 +308,14 @@ export function ExercisePage() {
                                         decimals={0}
                                         min={1}
                                         max={999}
-                                        onChange={(v) => patchSet(set.id, { reps: Math.round(v) })}
+                                        onStep={(delta) => stepSet(set.id, 'reps', delta, 1)}
                                     />
                                     <div style={{ flex: 1 }} />
                                     <button
                                         type="button"
                                         className={`check-btn ${set.isCompleted ? 'on' : ''}`}
-                                        onClick={() => completeSet(set.id)}
-                                        disabled={set.isCompleted}
+                                        onClick={() => toggleSet(set.id)}
+                                        aria-label={set.isCompleted ? 'Снять отметку' : 'Отметить сет'}
                                     >
                                         {set.isCompleted ? <IconCheckFilled /> : <IconCircle />}
                                     </button>
@@ -282,8 +334,10 @@ export function ExercisePage() {
                         className="field-input"
                         style={{ fontWeight: 400, fontSize: 14 }}
                         placeholder="Добавить заметку..."
-                        value={we.note ?? ''}
-                        onChange={(e) => saveNote(e.target.value)}
+                        value={noteField.value}
+                        onChange={(e) => noteField.onChange(e.target.value)}
+                        onFocus={noteField.onFocus}
+                        onBlur={noteField.onBlur}
                     />
                 </div>
             </div>

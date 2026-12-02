@@ -13,20 +13,28 @@ import {
 } from '../components/Icons'
 import { db, newId, nowIso } from '../lib/db'
 import type { Workout, WorkoutExercise, WorkoutSet } from '../lib/types'
+import { EMPTY_LIST, useDebouncedField } from '../lib/hooks'
+import { restTimer, unlockAudio, useRestTimer } from '../lib/restTimer'
 import { formatElapsed } from '../lib/utils'
-import { saveWorkoutAsTemplate } from '../lib/workouts'
+import { discardIfEmptyDraft, mutateWorkout, saveWorkoutAsTemplate } from '../lib/workouts'
 
 export function CreateWorkoutPage() {
     const { id } = useParams()
     const navigate = useNavigate()
     const workout = useLiveQuery(() => (id ? db.workouts.get(id) : undefined), [id])
-    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
+    const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? EMPTY_LIST
     const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
     const [pickerOpen, setPickerOpen] = useState(false)
     const [editing, setEditing] = useState(false)
     const [menuOpen, setMenuOpen] = useState(false)
     const [elapsed, setElapsed] = useState(0)
     const [toast, setToast] = useState('')
+    const rest = useRestTimer()
+    const nameField = useDebouncedField(workout?.name ?? '', (value) => {
+        void update((w) => {
+            w.name = value
+        })
+    })
 
     useEffect(() => {
         if (!workout?.startedAt || workout.finishedAt) return
@@ -42,26 +50,35 @@ export function CreateWorkoutPage() {
         if (workout?.finishedAt) {
             navigate(`/workout/${workout.id}/detail`, { replace: true })
         }
-    }, [workout, navigate])
+    }, [workout?.finishedAt, workout?.id, navigate])
 
     async function update(mutator: (w: Workout) => void) {
-        if (!workout) return
-        const next = structuredClone(workout)
-        mutator(next)
-        await db.workouts.put(next)
+        if (!id) return
+        await mutateWorkout(id, mutator)
+    }
+
+    async function goBack() {
+        nameField.onBlur()
+        if (id) await discardIfEmptyDraft(id)
+        navigate('/')
     }
 
     async function start() {
+        unlockAudio()
         await update((w) => {
             w.startedAt = nowIso()
         })
     }
 
     async function finish() {
+        nameField.onBlur()
+        const done = workout?.exercises.reduce((n, e) => n + e.sets.filter((s) => s.isCompleted).length, 0) ?? 0
+        if (done === 0 && !confirm('Ни один сет не отмечен. Всё равно завершить тренировку?')) return
         await update((w) => {
             if (!w.startedAt) w.startedAt = nowIso()
             w.finishedAt = nowIso()
         })
+        restTimer.stop()
         navigate('/')
     }
 
@@ -133,7 +150,7 @@ export function CreateWorkoutPage() {
     }
 
     const sorted = workout.exercises.slice().sort((a, b) => a.order - b.order)
-    const title = workout.name.trim() || 'Новая тренировка'
+    const title = nameField.value.trim() || 'Новая тренировка'
     const started = Boolean(workout.startedAt)
 
     return (
@@ -142,14 +159,13 @@ export function CreateWorkoutPage() {
                 <button
                     type="button"
                     className="nav-side"
-                    onClick={async () => {
-                        navigate('/')
-                    }}
+                    onClick={goBack}
+                    aria-label="Назад"
                 >
                     <IconChevronDown />
                 </button>
                 <div className="nav-title">{title}</div>
-                <button type="button" className="nav-side" onClick={() => setMenuOpen((v) => !v)}>
+                <button type="button" className="nav-side" onClick={() => setMenuOpen((v) => !v)} aria-label="Меню">
                     <IconMore />
                 </button>
                 {menuOpen && (
@@ -166,6 +182,7 @@ export function CreateWorkoutPage() {
                             onClick={async () => {
                                 if (!confirm('Удалить тренировку?')) return
                                 await db.workouts.delete(workout.id)
+                                restTimer.stop()
                                 navigate('/')
                             }}
                         >
@@ -176,6 +193,16 @@ export function CreateWorkoutPage() {
             </div>
 
             <div className="scroll stack" onClick={() => menuOpen && setMenuOpen(false)}>
+                {rest.isRunning && (
+                    <div className="dark-card accent-border rest-mini anim-fade-up">
+                        <span className="section-label">ОТДЫХ</span>
+                        <span className="time">{rest.timeString}</span>
+                        <button type="button" className="btn-text" onClick={() => restTimer.stop()}>
+                            Пропустить
+                        </button>
+                    </div>
+                )}
+
                 {!started ? (
                     <button type="button" className="dark-card accent-border start-card" onClick={start}>
                         <IconPlay /> Начать тренировку
@@ -193,9 +220,11 @@ export function CreateWorkoutPage() {
                     <div className="section-label">НАЗВАНИЕ</div>
                     <input
                         className="field-input"
-                        value={workout.name}
+                        value={nameField.value}
                         placeholder="Новая тренировка"
-                        onChange={(e) => update((w) => { w.name = e.target.value })}
+                        onChange={(e) => nameField.onChange(e.target.value)}
+                        onFocus={nameField.onFocus}
+                        onBlur={nameField.onBlur}
                     />
                 </div>
 
