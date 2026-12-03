@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Workout } from '../lib/types'
-import { isSparse, shortcutUrl, syncWatchData } from '../lib/watch'
+import { isSparse, shortcutInput, shortcutUrl, syncWatchData } from '../lib/watch'
 import { formatShortDateTime } from '../lib/utils'
 import { IconHeart } from './Icons'
 
@@ -81,10 +81,18 @@ export function WatchCard({ workout, durationSec, onToast }: { workout: Workout;
         }
     }, [workout.id, sync])
 
-    function runShortcut() {
-        if (!url) return
+    async function runShortcut() {
+        const input = shortcutInput(workout)
+        if (!url || !input) return
         setError('')
         sessionStorage.setItem(PENDING_KEY, workout.id)
+        // Текст из URL на части версий iOS не доходит до команды — дублируем в буфер обмена,
+        // команда берёт данные из «Буфера обмена / Clipboard».
+        try {
+            await navigator.clipboard.writeText(input)
+        } catch {
+            // нет доступа к буферу — остаётся текст в URL
+        }
         window.location.href = url
     }
 
@@ -150,7 +158,7 @@ export function WatchCard({ workout, durationSec, onToast }: { workout: Workout;
 
             <div className="row" style={{ gap: 8, marginTop: 10 }}>
                 {url && (
-                    <button type="button" className="btn btn-primary grow" disabled={busy} onClick={runShortcut}>
+                    <button type="button" className="btn btn-primary grow" disabled={busy} onClick={() => void runShortcut()}>
                         {data ? 'Отправить заново' : 'Подтянуть с часов'}
                     </button>
                 )}
