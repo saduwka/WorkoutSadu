@@ -26,17 +26,17 @@ import {
     saveDisplayName,
     useIosBodyWeight,
 } from '../lib/profile'
-import { DEFAULT_BACKUP_URL, loadSettings, networkErrorMessage, saveSettings } from '../lib/utils'
+import { DEFAULT_BACKUP_URL, formatShortDateTime, loadSettings, networkErrorMessage, saveSettings } from '../lib/utils'
+import { loadShortcutName, saveShortcutName, WATCH_SHORTCUT_NAME } from '../lib/watch'
 
-function formatSnapshotDate(iso: string) {
-    return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
+const formatSnapshotDate = formatShortDateTime
 
 export function SettingsPage() {
     const navigate = useNavigate()
     const [initial] = useState(loadSettings)
     const [baseUrl, setBaseUrl] = useState(initial.baseUrl)
     const [token, setToken] = useState(initial.token)
+    const [shortcutName, setShortcutName] = useState(loadShortcutName)
     const [message, setMessage] = useState('')
     const [busy, setBusy] = useState(false)
     const fileRef = useRef<HTMLInputElement>(null)
@@ -194,6 +194,26 @@ export function SettingsPage() {
                     )}
                     <p className="muted" style={{ fontSize: 12, margin: 0 }}>
                         Разделы iOS (финансы, привычки, задачи, профиль, питание) сохраняются в бэкапе без изменений.
+                    </p>
+                </div>
+
+                <div className="card stack">
+                    <div className="label">APPLE WATCH</div>
+                    <input
+                        className="input"
+                        value={shortcutName}
+                        onChange={(e) => setShortcutName(e.target.value)}
+                        onBlur={() => saveShortcutName(shortcutName)}
+                        placeholder={WATCH_SHORTCUT_NAME}
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        aria-label="Имя команды iOS"
+                    />
+                    <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+                        Пульс и калории приходят через команду iOS на тот же Pi. Имя должно совпадать с командой в «Командах».{' '}
+                        <a href="https://github.com/saduwka/WorkoutSadu/blob/main/APPLE_WATCH_SHORTCUT.md" target="_blank" rel="noreferrer">
+                            Инструкция →
+                        </a>
                     </p>
                 </div>
 

@@ -22,3 +22,14 @@ export function burnedCalories(
         }, 0) / workout.exercises.length
     return Math.round(avgMet * weightKg * hours)
 }
+
+/** Калории тренировки: с Apple Watch, если есть, иначе оценка по MET. */
+export function workoutCalories(
+    workout: Workout,
+    exerciseMap: Map<string, Exercise>,
+    weightKg = 70,
+): { kcal: number; fromWatch: boolean } {
+    const watch = workout.watch?.kcal
+    if (typeof watch === 'number' && watch > 0) return { kcal: Math.round(watch), fromWatch: true }
+    return { kcal: burnedCalories(workout, exerciseMap, weightKg), fromWatch: false }
+}
