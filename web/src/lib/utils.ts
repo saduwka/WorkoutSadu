@@ -39,13 +39,19 @@ export function formatVolume(v: number): string {
     return `${Math.round(v)} кг`
 }
 
-export const DEFAULT_BACKUP_URL = 'https://dietpi.tail73af56.ts.net/wsbackup'
+/** Tailscale Funnel: доступен из интернета, VPN на телефоне не нужен. */
+export const DEFAULT_BACKUP_URL = 'https://dietpi.tail73af56.ts.net:8443/wsbackup'
+
+/** Старые адреса по умолчанию (http по IP и tailnet-only `tailscale serve` на 443). */
+function isLegacyBackupUrl(url: string): boolean {
+    const u = url.trim().replace(/\/+$/, '')
+    return u.startsWith('http://100.99.85.87') || u === 'https://dietpi.tail73af56.ts.net/wsbackup'
+}
 
 export function loadSettings(): { baseUrl: string; token: string } {
     const stored = localStorage.getItem('backup.baseUrl') || ''
-    const legacyHttp = stored.startsWith('http://100.99.85.87')
     return {
-        baseUrl: !stored || legacyHttp ? DEFAULT_BACKUP_URL : stored,
+        baseUrl: !stored || isLegacyBackupUrl(stored) ? DEFAULT_BACKUP_URL : stored,
         token: localStorage.getItem('backup.token') || '',
     }
 }
@@ -63,9 +69,10 @@ export function networkErrorMessage(error: unknown): string {
         lower.includes('failed to fetch') ||
         lower.includes('access control') ||
         lower.includes('networkerror') ||
-        lower.includes('mixed content')
+        lower.includes('mixed content') ||
+        lower.includes('network request failed')
     ) {
-        return `Браузер заблокировал запрос. Нужен HTTPS URL ${DEFAULT_BACKUP_URL} (не http://100…).`
+        return `Pi недоступен или браузер заблокировал запрос. Проверь, что на Pi включён Funnel (tailscale funnel status) и URL — ${DEFAULT_BACKUP_URL}.`
     }
     return raw || 'Ошибка сети'
 }

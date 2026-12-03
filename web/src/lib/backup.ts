@@ -256,7 +256,7 @@ function checkSettings(): { baseUrl: string; token: string } | { error: string }
     const { baseUrl, token } = loadSettings()
     if (!token) return { error: 'Укажи токен бэкапа в настройках' }
     if (baseUrl.startsWith('http://')) {
-        return { error: 'Нужен HTTPS URL (например, https://<pi>.ts.net/wsbackup), не http://…' }
+        return { error: 'Нужен HTTPS URL (например, https://<pi>.ts.net:8443/wsbackup), не http://…' }
     }
     return { baseUrl: baseUrl.replace(/\/$/, ''), token }
 }
@@ -282,6 +282,30 @@ export async function uploadPreflight(): Promise<UploadPreflight> {
     return { ok: true }
 }
 
+/** Понятное сообщение по HTTP-ответу сервера бэкапа. */
+export async function httpErrorMessage(res: Response): Promise<string> {
+    if (res.status === 401) return 'Неверный токен бэкапа. Проверь его в настройках (тот же, что BACKUP_TOKEN на Pi).'
+    if (res.status === 429) {
+        const wait = Number(res.headers.get('Retry-After'))
+        const minutes = Number.isFinite(wait) && wait > 0 ? Math.ceil(wait / 60) : 15
+        return `Слишком много попыток. Pi временно блокирует запросы, попробуй через ${minutes} мин.`
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+        return 'Pi не отвечает: контейнер бэкапа не запущен или Pi перезагружается.'
+    }
+    let text = ''
+    try {
+        text = await res.text()
+        const parsed: unknown = JSON.parse(text)
+        if (parsed && typeof parsed === 'object' && 'error' in parsed && typeof parsed.error === 'string') {
+            text = parsed.error
+        }
+    } catch {
+        // не JSON — показываем как есть
+    }
+    return `Ошибка ${res.status}: ${text.slice(0, 200) || res.statusText}`
+}
+
 export async function uploadToPi(): Promise<{ ok: boolean; message: string }> {
     const settings = checkSettings()
     if ('error' in settings) return { ok: false, message: settings.error }
@@ -294,10 +318,7 @@ export async function uploadToPi(): Promise<{ ok: boolean; message: string }> {
             headers: authHeaders(settings.token),
             body: JSON.stringify(payload),
         })
-        if (!res.ok) {
-            const text = await res.text()
-            return { ok: false, message: `Ошибка ${res.status}: ${text || res.statusText}` }
-        }
+        if (!res.ok) return { ok: false, message: await httpErrorMessage(res) }
         await db.meta.put({
             key: LAST_REMOTE_META_KEY,
             value: {
@@ -319,10 +340,7 @@ export async function fetchFromPi(): Promise<{ ok: true; payload: unknown; count
         const res = await fetch(`${settings.baseUrl}/latest`, {
             headers: { Authorization: `Bearer ${settings.token}` },
         })
-        if (!res.ok) {
-            const text = await res.text()
-            return { ok: false, message: `Ошибка ${res.status}: ${text || res.statusText}` }
-        }
+        if (!res.ok) return { ok: false, message: await httpErrorMessage(res) }
         const payload: unknown = await res.json()
         const parsed = parseBackupPayload(payload)
         return {
