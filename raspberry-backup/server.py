@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import os
 import shutil
+import threading
+import time
+from collections import deque
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +22,12 @@ TOKEN = os.environ.get("BACKUP_TOKEN", "").strip()
 PORT = int(os.environ.get("BACKUP_PORT", "8787"))
 RETENTION_DAYS = int(os.environ.get("BACKUP_RETENTION_DAYS", "30"))
 MAX_BODY = 20 * 1024 * 1024
+MIN_TOKEN_LEN = 32
+# Лимиты: сервер открыт в интернет через Tailscale Funnel.
+RATE_LIMIT_PER_MIN = int(os.environ.get("BACKUP_RATE_LIMIT_PER_MIN", "60"))
+AUTH_FAIL_LIMIT = int(os.environ.get("BACKUP_AUTH_FAIL_LIMIT", "10"))
+AUTH_FAIL_WINDOW = 15 * 60
+LOCKOUT_SECONDS = int(os.environ.get("BACKUP_LOCKOUT_SECONDS", str(15 * 60)))
 CORS_ORIGINS = [
     o.strip()
     for o in os.environ.get(
@@ -65,14 +75,99 @@ def prune_archives() -> None:
             path.unlink(missing_ok=True)
 
 
+def client_key(handler: BaseHTTPRequestHandler) -> str:
+    """IP клиента. За прокси (Funnel/serve → 127.0.0.1, Docker-бридж) берём
+    последний адрес из X-Forwarded-For — его добавляет ближайший прокси."""
+    peer = handler.client_address[0]
+    try:
+        trusted_peer = ipaddress.ip_address(peer).is_private or ipaddress.ip_address(peer).is_loopback
+    except ValueError:
+        trusted_peer = False
+    forwarded = handler.headers.get("X-Forwarded-For", "")
+    if trusted_peer and forwarded:
+        last = forwarded.split(",")[-1].strip()
+        if last:
+            return last
+    return peer
+
+
+class Limiter:
+    """Скользящее окно запросов и блокировка после неверных токенов (по IP)."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.requests: dict[str, deque[float]] = {}
+        self.failures: dict[str, deque[float]] = {}
+        self.locked_until: dict[str, float] = {}
+
+    @staticmethod
+    def _trim(q: deque[float], window: float, now: float) -> None:
+        while q and now - q[0] > window:
+            q.popleft()
+
+    def check(self, key: str) -> int:
+        """0 — можно; иначе сколько секунд ждать."""
+        now = time.monotonic()
+        with self.lock:
+            until = self.locked_until.get(key, 0.0)
+            if until > now:
+                return int(until - now) + 1
+            q = self.requests.setdefault(key, deque())
+            self._trim(q, 60, now)
+            if len(q) >= RATE_LIMIT_PER_MIN:
+                return int(60 - (now - q[0])) + 1
+            q.append(now)
+            if len(self.requests) > 5000:  # защита памяти от перебора IP
+                self.requests = {k: v for k, v in self.requests.items() if v and now - v[-1] < 60}
+            return 0
+
+    def fail(self, key: str) -> None:
+        now = time.monotonic()
+        with self.lock:
+            q = self.failures.setdefault(key, deque())
+            self._trim(q, AUTH_FAIL_WINDOW, now)
+            q.append(now)
+            if len(q) >= AUTH_FAIL_LIMIT:
+                self.locked_until[key] = now + LOCKOUT_SECONDS
+                q.clear()
+                print(f"[backup] {key} locked for {LOCKOUT_SECONDS}s after {AUTH_FAIL_LIMIT} bad tokens")
+            if len(self.failures) > 5000:
+                self.failures = {k: v for k, v in self.failures.items() if v}
+                self.locked_until = {k: t for k, t in self.locked_until.items() if t > now}
+
+    def success(self, key: str) -> None:
+        with self.lock:
+            self.failures.pop(key, None)
+
+
+LIMITER = Limiter()
+
+
+def rate_limited(handler: BaseHTTPRequestHandler) -> bool:
+    wait = LIMITER.check(client_key(handler))
+    if wait:
+        send_bytes(
+            handler,
+            429,
+            json.dumps({"ok": False, "error": "Too many requests"}).encode("utf-8"),
+            "application/json",
+            {"Retry-After": str(wait)},
+        )
+        return True
+    return False
+
+
 def authorize(handler: BaseHTTPRequestHandler) -> bool:
     if not TOKEN:
         send_json(handler, 500, {"ok": False, "error": "BACKUP_TOKEN is not configured"})
         return False
     header = handler.headers.get("Authorization", "")
+    key = client_key(handler)
     if not hmac.compare_digest(header.encode(), f"Bearer {TOKEN}".encode()):
+        LIMITER.fail(key)
         send_json(handler, 401, {"ok": False, "error": "Unauthorized"})
         return False
+    LIMITER.success(key)
     return True
 
 
@@ -105,6 +200,8 @@ def send_bytes(
     handler.send_response(code)
     handler.send_header("Content-Type", content_type)
     handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Content-Type-Options", "nosniff")
     for key, value in cors_headers(handler).items():
         handler.send_header(key, value)
     if extra:
@@ -121,7 +218,10 @@ def send_json(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None
 
 class BackupHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
-        print(f"[backup] {self.address_string()} - {fmt % args}")
+        print(f"[backup] {client_key(self)} - {fmt % args}")
+
+    server_version = "workout-sadu-backup"
+    sys_version = ""
 
     def do_OPTIONS(self) -> None:
         send_bytes(self, 204, b"", "text/plain")
@@ -130,6 +230,8 @@ class BackupHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/health":
             send_json(self, 200, {"ok": True, "service": "workout-sadu-backup"})
+            return
+        if rate_limited(self):
             return
         if path == "/latest":
             if not authorize(self):
@@ -148,10 +250,15 @@ class BackupHandler(BaseHTTPRequestHandler):
         if path != "/backup":
             send_json(self, 404, {"ok": False, "error": "Not found"})
             return
+        if rate_limited(self):
+            return
         if not authorize(self):
             return
 
-        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
         if length <= 0 or length > MAX_BODY:
             send_json(self, 400, {"ok": False, "error": "Invalid Content-Length"})
             return
@@ -199,6 +306,11 @@ class BackupHandler(BaseHTTPRequestHandler):
 def main() -> None:
     if not TOKEN:
         raise SystemExit("BACKUP_TOKEN env var is required")
+    if len(TOKEN) < MIN_TOKEN_LEN:
+        print(
+            f"[backup] WARNING: BACKUP_TOKEN короче {MIN_TOKEN_LEN} символов. "
+            "Сервер доступен из интернета через Funnel — сгенерируй: openssl rand -hex 32"
+        )
     ensure_dirs()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), BackupHandler)
     print(f"[backup] listening on 0.0.0.0:{PORT}, data={DATA_DIR}")
