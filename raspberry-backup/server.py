@@ -312,6 +312,43 @@ def send_json(handler: BaseHTTPRequestHandler, code: int, payload: dict) -> None
     send_bytes(handler, code, body, "application/json")
 
 
+def read_body(handler: BaseHTTPRequestHandler, limit: int) -> bytes | None:
+    """Тело запроса: Content-Length или chunked (так шлют некоторые версии «Команд» iOS).
+
+    Читаем тело всегда, даже если дальше ответим ошибкой: недочитанный запрос через
+    Tailscale Funnel превращается в обрыв соединения («The network connection was lost»).
+    """
+    if "chunked" in handler.headers.get("Transfer-Encoding", "").lower():
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            line = handler.rfile.readline(1024)
+            try:
+                size = int(line.split(b";")[0].strip() or b"0", 16)
+            except ValueError:
+                handler.close_connection = True
+                return None
+            if size == 0:
+                while handler.rfile.readline(1024) not in (b"\r\n", b"\n", b""):
+                    pass
+                break
+            total += size
+            if total > limit:
+                handler.close_connection = True
+                return None
+            chunks.append(handler.rfile.read(size))
+            handler.rfile.readline(1024)
+        return b"".join(chunks) or None
+    try:
+        length = int(handler.headers.get("Content-Length", "0"))
+    except ValueError:
+        length = -1
+    if length <= 0 or length > limit:
+        handler.close_connection = True
+        return None
+    return handler.rfile.read(length)
+
+
 class BackupHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         print(f"[backup] {client_key(self)} - {fmt % args}")
@@ -352,16 +389,12 @@ class BackupHandler(BaseHTTPRequestHandler):
             return
         send_json(self, 404, {"ok": False, "error": "Not found"})
 
-    def handle_watch_post(self) -> None:
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            length = -1
-        if length <= 0 or length > WATCH_MAX_BODY:
+    def handle_watch_post(self, raw: bytes | None) -> None:
+        if raw is None:
             send_json(self, 400, {"ok": False, "error": "Invalid Content-Length"})
             return
         try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            payload = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             send_json(self, 400, {"ok": False, "error": "Body must be valid JSON"})
             return
@@ -378,10 +411,11 @@ class BackupHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        raw = read_body(self, WATCH_MAX_BODY if path == "/watch" else MAX_BODY)
         if path == "/watch":
             if rate_limited(self) or not authorize(self):
                 return
-            self.handle_watch_post()
+            self.handle_watch_post(raw)
             return
         if path != "/backup":
             send_json(self, 404, {"ok": False, "error": "Not found"})
@@ -391,15 +425,10 @@ class BackupHandler(BaseHTTPRequestHandler):
         if not authorize(self):
             return
 
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            length = -1
-        if length <= 0 or length > MAX_BODY:
+        if raw is None:
             send_json(self, 400, {"ok": False, "error": "Invalid Content-Length"})
             return
-
-        raw = self.rfile.read(length)
+        length = len(raw)
         try:
             payload = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
