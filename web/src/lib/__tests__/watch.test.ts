@@ -17,7 +17,7 @@ describe('watch shortcut', () => {
         expect(shortcutDate(new Date(2026, 0, 5, 7, 3, 59).getTime())).toBe('2026-01-05 07:03')
     })
     it('вход команды с запасом 2 мин', () => {
-        expect(shortcutInput(w)).toBe('w-1|2026-12-03 13:58|2026-12-03 15:07')
+        expect(shortcutInput(w)).toBe('w-1\n2026-12-03 13:58\n2026-12-03 15:07')
     })
     it('без времени или с концом раньше начала — null', () => {
         expect(shortcutInput({ ...w, finishedAt: null })).toBeNull()
@@ -25,7 +25,7 @@ describe('watch shortcut', () => {
     })
     it('URL с кодированием имени и текста', () => {
         expect(shortcutUrl(w, 'WorkoutSadu Watch')).toBe(
-            'shortcuts://run-shortcut?name=WorkoutSadu%20Watch&input=text&text=w-1%7C2026-12-03%2013%3A58%7C2026-12-03%2015%3A07',
+            'shortcuts://run-shortcut?name=WorkoutSadu%20Watch&input=text&text=w-1%0A2026-12-03%2013%3A58%0A2026-12-03%2015%3A07',
         )
     })
 })

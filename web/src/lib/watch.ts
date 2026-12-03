@@ -29,13 +29,13 @@ export function shortcutDate(ms: number): string {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/** Текст для команды: «id|начало|конец». null — у тренировки нет времени. */
+/** Текст для команды: id, начало и конец — каждое с новой строки (Split Text → New Lines). null — нет времени. */
 export function shortcutInput(workout: Pick<Workout, 'id' | 'startedAt' | 'finishedAt'>): string | null {
     if (!workout.startedAt || !workout.finishedAt) return null
     const start = new Date(workout.startedAt).getTime()
     const end = new Date(workout.finishedAt).getTime()
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null
-    return `${workout.id}|${shortcutDate(start - MARGIN_MS)}|${shortcutDate(end + MARGIN_MS)}`
+    return [workout.id, shortcutDate(start - MARGIN_MS), shortcutDate(end + MARGIN_MS)].join('\n')
 }
 
 export function shortcutUrl(workout: Pick<Workout, 'id' | 'startedAt' | 'finishedAt'>, name = loadShortcutName()): string | null {
