@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { cardioSummary } from '../lib/cardio'
 import { EditWorkoutTimeSheet } from '../components/EditWorkoutTimeSheet'
-import { IconChevronLeft, IconClock, IconFlame, IconMore } from '../components/Icons'
+import { WatchCard } from '../components/WatchCard'
+import { IconChevronLeft, IconClock, IconFlame, IconHeart, IconMore } from '../components/Icons'
 import { autoBackupAfterFinish } from '../lib/backup'
-import { burnedCalories } from '../lib/calories'
+import { workoutCalories } from '../lib/calories'
 import { db } from '../lib/db'
 import { EMPTY_LIST } from '../lib/hooks'
 import { useBodyWeight } from '../lib/profile'
@@ -22,10 +23,10 @@ export function WorkoutDetailPage() {
     const [menuOpen, setMenuOpen] = useState(false)
     const [editingTime, setEditingTime] = useState(false)
 
-    function showToast(text: string) {
+    const showToast = useCallback((text: string) => {
         setToast(text)
         window.setTimeout(() => setToast(''), 2000)
-    }
+    }, [])
     const weightKg = useBodyWeight()
 
     if (!workout) {
@@ -43,7 +44,7 @@ export function WorkoutDetailPage() {
     }
 
     const dur = workoutDurationSeconds(workout)
-    const kcal = burnedCalories(workout, exerciseMap, weightKg)
+    const { kcal, fromWatch } = workoutCalories(workout, exerciseMap, weightKg)
     const sorted = workout.exercises.slice().sort((a, b) => a.order - b.order)
 
     return (
@@ -113,12 +114,24 @@ export function WorkoutDetailPage() {
                             </span>
                         )}
                         {kcal > 0 && (
-                            <span className="stat-pill" style={{ color: 'var(--accent-gold)' }}>
-                                <IconFlame /> {kcal} ккал
+                            <span
+                                className="stat-pill"
+                                style={{ color: 'var(--accent-gold)' }}
+                                title={fromWatch ? 'С Apple Watch' : 'Оценка по длительности и весу'}
+                            >
+                                <IconFlame /> {fromWatch ? '' : '≈'}
+                                {kcal} ккал
+                            </span>
+                        )}
+                        {workout.watch?.avgHr != null && (
+                            <span className="stat-pill text-accent">
+                                <IconHeart /> {workout.watch.avgHr}
                             </span>
                         )}
                     </div>
                 </div>
+
+                <WatchCard workout={workout} durationSec={dur} onToast={showToast} />
 
                 <div className="dark-card">
                     {sorted.map((we, idx) => {

@@ -1,7 +1,7 @@
 import type { Exercise, Workout } from '../lib/types'
-import { burnedCalories } from '../lib/calories'
+import { workoutCalories } from '../lib/calories'
 import { completedSets, formatDate, formatElapsed, formatVolume, workoutDurationSeconds, workoutVolume } from '../lib/utils'
-import { IconFlame, IconRepeat, IconScale } from './Icons'
+import { IconFlame, IconHeart, IconRepeat, IconScale } from './Icons'
 
 type Props = {
     workout: Workout
@@ -16,7 +16,7 @@ export function WorkoutCard({ workout, exerciseMap, showFlame, weightKg }: Props
     const sets = completedSets(workout).length
     const vol = workoutVolume(workout)
     const dur = workoutDurationSeconds(workout)
-    const kcal = burnedCalories(workout, exerciseMap, weightKg)
+    const { kcal } = workoutCalories(workout, exerciseMap, weightKg)
 
     return (
         <div className="dark-card card-pad" style={{ position: 'relative' }}>
@@ -52,6 +52,11 @@ export function WorkoutCard({ workout, exerciseMap, showFlame, weightKg }: Props
                     {kcal > 0 && (
                         <span className="stat-pill">
                             <IconFlame /> {kcal} ккал
+                        </span>
+                    )}
+                    {workout.watch?.avgHr != null && (
+                        <span className="stat-pill">
+                            <IconHeart /> {workout.watch.avgHr}
                         </span>
                     )}
                 </div>

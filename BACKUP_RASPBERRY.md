@@ -72,6 +72,10 @@ curl -H "Authorization: Bearer ТВОЙ_ТОКЕН" -o /dev/null -w "%{http_code
   https://dietpi.tail73af56.ts.net:8443/wsbackup/latest     # 200
 ```
 
+## Apple Watch
+
+Пульс и калории приходят через команду iOS на `POST /watch` того же сервера — см. [APPLE_WATCH_SHORTCUT.md](APPLE_WATCH_SHORTCUT.md). Хранятся в `data/watch.json`.
+
 ## Откат
 
 ```bash

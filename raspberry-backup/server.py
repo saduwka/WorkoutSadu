@@ -14,7 +14,7 @@ from collections import deque
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 DATA_DIR = Path(os.environ.get("BACKUP_DATA_DIR", "/data"))
 ARCHIVE_DIR = DATA_DIR / "archive"
@@ -36,6 +36,102 @@ CORS_ORIGINS = [
     ).split(",")
     if o.strip()
 ]
+
+
+WATCH_FILE_NAME = "watch.json"
+WATCH_MAX_ENTRIES = 1000
+WATCH_MAX_BODY = 2 * 1024 * 1024
+WATCH_MAX_SAMPLES = 20000
+WATCH_LOCK = threading.Lock()
+
+
+def parse_numbers(value: object, lo: float, hi: float) -> list[float]:
+    """Числа из списка или текста команды iOS (по строкам; запятая как десятичный знак)."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        items: list[object] = [value]
+    elif isinstance(value, list):
+        items = value
+    elif isinstance(value, str):
+        items = [x for x in value.replace(";", "\n").splitlines()]
+    else:
+        return []
+    out: list[float] = []
+    for item in items[:WATCH_MAX_SAMPLES]:
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, (int, float)):
+            n = float(item)
+        elif isinstance(item, str):
+            txt = item.strip().replace("\u00a0", "").replace(" ", "").replace(",", ".")
+            # «72 уд./мин», «0.5 ккал» — берём ведущее число
+            num = ""
+            for ch in txt:
+                if ch.isdigit() or (ch == "." and "." not in num) or (ch == "-" and not num):
+                    num += ch
+                else:
+                    break
+            try:
+                n = float(num)
+            except ValueError:
+                continue
+        else:
+            continue
+        if lo <= n <= hi:
+            out.append(n)
+    return out
+
+
+def build_watch_record(payload: dict) -> dict | str:
+    workout_id = payload.get("workoutId")
+    if not isinstance(workout_id, str) or not workout_id.strip() or len(workout_id) > 100:
+        return "workoutId is required"
+    hr = parse_numbers(payload.get("hr"), 25, 250)
+    kcal_values = parse_numbers(payload.get("kcal"), 0, 10000)
+    kcal = round(sum(kcal_values)) if kcal_values else None
+    if not hr and kcal is None:
+        return "No heart rate or calories in payload"
+    record: dict = {
+        "workoutId": workout_id.strip(),
+        "hrSamples": len(hr),
+        "receivedAt": datetime.now(timezone.utc).isoformat(),
+    }
+    if hr:
+        record["avgHr"] = round(sum(hr) / len(hr))
+        record["maxHr"] = round(max(hr))
+        record["minHr"] = round(min(hr))
+        # для графика хватит ~120 точек
+        step = max(1, -(-len(hr) // 120))
+        record["hr"] = [round(sum(hr[i : i + step]) / len(hr[i : i + step])) for i in range(0, len(hr), step)]
+    if kcal is not None:
+        record["kcal"] = kcal
+    for key in ("start", "end"):
+        value = payload.get(key)
+        if isinstance(value, str) and len(value) <= 64:
+            record[key] = value.strip()
+    return record
+
+
+def load_watch() -> dict:
+    path = DATA_DIR / WATCH_FILE_NAME
+    try:
+        data = json.loads(path.read_text("utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+
+
+def save_watch_record(record: dict) -> None:
+    with WATCH_LOCK:
+        ensure_dirs()
+        data = load_watch()
+        data[record["workoutId"]] = record
+        if len(data) > WATCH_MAX_ENTRIES:
+            ordered = sorted(data.values(), key=lambda r: r.get("receivedAt", ""))
+            data = {r["workoutId"]: r for r in ordered[-WATCH_MAX_ENTRIES:]}
+        path = DATA_DIR / WATCH_FILE_NAME
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+        tmp.replace(path)
 
 
 def ensure_dirs() -> None:
@@ -243,10 +339,50 @@ class BackupHandler(BaseHTTPRequestHandler):
             raw = latest.read_bytes()
             send_bytes(self, 200, raw, "application/json")
             return
+        if path == "/watch":
+            if not authorize(self):
+                return
+            ids = [i for i in parse_qs(urlparse(self.path).query).get("id", []) if i]
+            data = load_watch()
+            if ids:
+                found = {i: data[i] for i in ids if i in data}
+                send_json(self, 200, {"ok": True, "records": found})
+            else:
+                send_json(self, 200, {"ok": True, "records": data})
+            return
         send_json(self, 404, {"ok": False, "error": "Not found"})
+
+    def handle_watch_post(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length <= 0 or length > WATCH_MAX_BODY:
+            send_json(self, 400, {"ok": False, "error": "Invalid Content-Length"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            send_json(self, 400, {"ok": False, "error": "Body must be valid JSON"})
+            return
+        if not isinstance(payload, dict):
+            send_json(self, 400, {"ok": False, "error": "JSON root must be an object"})
+            return
+        record = build_watch_record(payload)
+        if isinstance(record, str):
+            send_json(self, 400, {"ok": False, "error": record})
+            return
+        save_watch_record(record)
+        summary = {k: record.get(k) for k in ("workoutId", "avgHr", "maxHr", "kcal", "hrSamples")}
+        send_json(self, 200, {"ok": True, **summary})
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if path == "/watch":
+            if rate_limited(self) or not authorize(self):
+                return
+            self.handle_watch_post()
+            return
         if path != "/backup":
             send_json(self, 404, {"ok": False, "error": "Not found"})
             return

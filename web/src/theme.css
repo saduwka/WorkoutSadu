@@ -970,3 +970,13 @@ button { -webkit-tap-highlight-color: transparent; border: none; background: non
     accent-color: var(--accent);
 }
 .btn-text:disabled { opacity: 0.35; }
+
+/* Apple Watch */
+.watch-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.watch-num { font-family: var(--display); font-size: 30px; line-height: 1; display: flex; align-items: center; gap: 4px; }
+.watch-num svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
+.watch-cap { font-size: 11px; color: var(--muted); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.04em; }
+.watch-spark { display: block; width: 100%; height: 56px; margin-top: 12px; }
+.watch-note { font-size: 12px; margin: 10px 0 0; line-height: 1.4; }
+.watch-error { color: var(--danger); }
+.watch-card .btn { margin: 0; }

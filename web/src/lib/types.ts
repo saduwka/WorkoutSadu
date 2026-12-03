@@ -49,6 +49,18 @@ export type CardioField =
     | 'cardioSteps'
     | 'cardioPowerWatts'
 
+/** Пульс и калории с Apple Watch (через команду iOS → Pi). */
+export interface WatchData {
+    avgHr?: number
+    maxHr?: number
+    minHr?: number
+    /** Пульс по порядку, сжат до ~120 точек для графика. */
+    hr?: number[]
+    hrSamples: number
+    kcal?: number
+    receivedAt: string
+}
+
 export interface Workout {
     id: string
     name: string
@@ -56,6 +68,7 @@ export interface Workout {
     startedAt?: string | null
     finishedAt?: string | null
     exercises: WorkoutExercise[]
+    watch?: WatchData | null
 }
 
 export interface TemplateExercise {

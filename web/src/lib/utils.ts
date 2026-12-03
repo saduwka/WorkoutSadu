@@ -77,6 +77,11 @@ export function networkErrorMessage(error: unknown): string {
     return raw || 'Ошибка сети'
 }
 
+/** «3 дек., 14:51» */
+export function formatShortDateTime(iso: string): string {
+    return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
 /** Вес в кг с одним знаком; отрицательный (помощь) — с типографским минусом. */
 export function formatKg(v: number): string {
     return `${v.toFixed(1).replace('-', '−')} кг`
